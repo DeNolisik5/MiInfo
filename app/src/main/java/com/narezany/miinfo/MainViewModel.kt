@@ -1,6 +1,7 @@
 package com.narezany.miinfo
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.narezany.miinfo.data.LiveStats
@@ -109,13 +110,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val snapshot: SystemSnapshot = _uiState.value.snapshot ?: return
         liveJob = viewModelScope.launch {
             while (isActive) {
+                val tickStart = SystemClock.elapsedRealtime()
                 val live: LiveStats? = withContext(Dispatchers.IO) {
                     runCatching { repository.readLive(snapshot, useRoot = rootEnabled) }.getOrNull()
                 }
                 if (live != null) {
                     _uiState.update { it.copy(live = live) }
                 }
-                delay(liveIntervalMs)
+                val elapsed = SystemClock.elapsedRealtime() - tickStart
+                delay((liveIntervalMs - elapsed).coerceAtLeast(16L))
             }
         }
     }

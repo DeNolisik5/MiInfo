@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -14,8 +15,8 @@ android {
         applicationId = "com.narezany.miinfo"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.5.0"
+        versionCode = 3
+        versionName = "1.6.0"
     }
 
     buildTypes {
@@ -95,6 +96,8 @@ dependencies {
     implementation(libs.miuix.icons.symbol)
     implementation(libs.miuix.blur)
     implementation(libs.miuix.glass)
+    implementation(libs.miuix.nav)
+    implementation(libs.kotlinx.serialization.json)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

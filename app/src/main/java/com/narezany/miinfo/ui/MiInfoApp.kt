@@ -1,17 +1,5 @@
 package com.narezany.miinfo.ui
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,17 +10,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -40,12 +24,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.narezany.miinfo.MainViewModel
 import com.narezany.miinfo.data.DeviceSection
+import kotlinx.serialization.Serializable
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
-import top.yukonga.miuix.kmp.blur.BlendColorEntry
-import top.yukonga.miuix.kmp.blur.BlurBlendMode
 import top.yukonga.miuix.kmp.blur.BlurDefaults
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -62,8 +45,35 @@ import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.nav.core.NavDisplay
+import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
+import top.yukonga.miuix.kmp.nav.core.NavKey
+import top.yukonga.miuix.kmp.nav.core.rememberNavController
+import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
+import top.yukonga.miuix.kmp.nav.runtime.NavProgrammaticEasing
+import top.yukonga.miuix.kmp.nav.transition.NavMotion
+import top.yukonga.miuix.kmp.nav.transition.NavSettleSpec
+import top.yukonga.miuix.kmp.nav.transition.NavTransition
+import top.yukonga.miuix.kmp.nav.transition.NavTransitions
+import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.roundToInt
+
+@Serializable
+internal sealed interface MiRoute : NavKey {
+    @Serializable
+    data object Overview : MiRoute
+
+    @Serializable
+    data object Sections : MiRoute
+
+    @Serializable
+    data object Settings : MiRoute
+
+    @Serializable
+    data class SectionDetail(val section: String) : MiRoute
+}
 
 @Composable
 fun MiInfoApp(
@@ -72,9 +82,42 @@ fun MiInfoApp(
     onSettingsChange: (AppSettings) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    var selectedSectionName by rememberSaveable { mutableStateOf<String?>(null) }
-    val selectedSection = DeviceSection.entries.firstOrNull { it.name == selectedSectionName }
+    val navController = rememberNavController<MiRoute>(MiRoute.Overview)
+    val backStack = navController.backStack
+
+    val currentRoute = backStack.lastOrNull() as? MiRoute ?: MiRoute.Overview
+    val currentTabRoute = backStack.lastOrNull { route ->
+        route is MiRoute.Overview || route is MiRoute.Sections || route is MiRoute.Settings
+    } as? MiRoute ?: MiRoute.Overview
+    val detailSection = (currentRoute as? MiRoute.SectionDetail)?.let { route ->
+        DeviceSection.entries.firstOrNull { it.name == route.section }
+    }
+    val selectedTab = when (currentTabRoute) {
+        MiRoute.Sections -> 1
+        MiRoute.Settings -> 2
+        else -> 0
+    }
+
+    fun selectTab(index: Int) {
+        val target = when (index) {
+            0 -> MiRoute.Overview
+            1 -> MiRoute.Sections
+            else -> MiRoute.Settings
+        }
+        if (backStack.lastOrNull() == target) return
+        // Keep tab switches as real push/pop changes so MiuiX's depth-driven animation runs.
+        val existingIndex = backStack.indexOfLast { it == target }
+        if (existingIndex >= 0) {
+            while (backStack.size > existingIndex + 1) backStack.removeAt(backStack.lastIndex)
+        } else {
+            backStack.add(target)
+        }
+    }
+
+    fun openSection(section: DeviceSection) {
+        val route = MiRoute.SectionDetail(section.name)
+        if (backStack.lastOrNull() != route) navController.push(route)
+    }
 
     LaunchedEffect(settings.rootMode, settings.liveIntervalMs) {
         viewModel.applySettings(settings)
@@ -99,37 +142,31 @@ fun MiInfoApp(
         }
     }
 
-    BackHandler(enabled = selectedSection != null) {
-        selectedSectionName = null
-    }
-
     val dark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val blurSupported = remember { isRuntimeShaderSupported() }
     val topBlurActive = settings.topBlur && blurSupported
     val bottomBlurActive = settings.bottomBlur && blurSupported
     val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
 
-    val topTitle = when {
-        selectedSection != null -> selectedSection.title
-        selectedTab == 0 -> "MiInfo"
-        selectedTab == 1 -> "Разделы"
-        else -> "Настройки"
+    val topTitle = when (currentRoute) {
+        is MiRoute.SectionDetail -> detailSection?.title ?: "Раздел"
+        MiRoute.Overview -> "MiInfo"
+        MiRoute.Sections -> "Разделы"
+        MiRoute.Settings -> "Настройки"
     }
-    val topSubtitle = when {
-        selectedSection != null -> state.snapshot?.sectionSummaries?.get(selectedSection).orEmpty()
-        selectedTab == 0 -> state.snapshot?.let { "${it.device.manufacturer} ${it.device.model}" }
+    val topSubtitle = when (currentRoute) {
+        is MiRoute.SectionDetail -> detailSection?.let { state.snapshot?.sectionSummaries?.get(it) }.orEmpty()
+        MiRoute.Overview -> state.snapshot?.let { "${it.device.manufacturer} ${it.device.model}" }
             ?: "Сведения об устройстве"
-        selectedTab == 1 -> "Система и аппаратные компоненты"
-        else -> "Оформление, размытие, root и live-данные"
+        MiRoute.Sections -> "Система и аппаратные компоненты"
+        MiRoute.Settings -> "Оформление, размытие, root и live-данные"
     }
 
-    val blurTint = MiuixTheme.colorScheme.surface.copy(alpha = if (dark) 0.52f else 0.48f)
+    // Pure blur: no extra translucent gray fill over the blurred band.
     val blurColors = BlurDefaults.blurColors(
-        blendColors = listOf(BlendColorEntry(blurTint, BlurBlendMode.SrcOver)),
         saturation = if (settings.os4Style) 1.25f else 1.08f,
     )
 
-    val contentKey = selectedSection?.let { "section:${it.name}" } ?: "tab:$selectedTab"
     val glassBackdrop = if (blurSupported) backdrop else null
     val glassStyle = GlassDefaults.style(dark)
     val glassNavItems = remember {
@@ -152,6 +189,19 @@ fun MiInfoApp(
         )
     }
 
+    val navTransition = remember(settings.animations, settings.transitionStyle, settings.transitionDurationMs) {
+        miuixTransition(settings)
+    }
+    val cornerRadius = rememberNavSystemCornerRadius()
+    val navEffects = NavDisplayEffects(
+        enableCornerClip = true,
+        cornerClipRadius = cornerRadius,
+        cornerClipMode = top.yukonga.miuix.kmp.nav.core.NavCornerClipMode.Leading,
+        dimAmount = if (settings.animations) 0.28f else 0f,
+        blockInputDuringTransition = true,
+        backdropColor = MiuixTheme.colorScheme.surface,
+    )
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -162,55 +212,52 @@ fun MiInfoApp(
                 .fillMaxSize()
                 .layerBackdrop(backdrop),
         ) {
-            AnimatedContent(
-                targetState = contentKey,
-                transitionSpec = {
-                    val forward = when {
-                        targetState.startsWith("section:") && !initialState.startsWith("section:") -> true
-                        initialState.startsWith("section:") && !targetState.startsWith("section:") -> false
-                        targetState.startsWith("tab:") && initialState.startsWith("tab:") -> {
-                            val from = initialState.removePrefix("tab:").toIntOrNull() ?: 0
-                            val to = targetState.removePrefix("tab:").toIntOrNull() ?: 0
-                            to >= from
-                        }
-                        else -> true
-                    }
-                    appTransition(settings, forward)
-                },
-                label = "miinfoScreenTransition",
+            NavDisplay(
+                backStack = backStack,
                 modifier = Modifier.fillMaxSize(),
-            ) { key ->
-                when {
-                    key.startsWith("section:") -> {
-                        val section = DeviceSection.entries.firstOrNull {
-                            it.name == key.removePrefix("section:")
-                        }
-                        if (section != null) {
-                            SectionDetailScreen(
-                                state = state,
-                                section = section,
-                                onBack = { selectedSectionName = null },
-                                onRefresh = viewModel::refresh,
-                            )
-                        }
-                    }
-                    key == "tab:0" -> OverviewScreen(
+                onBack = { navController.pop() },
+                transition = navTransition,
+                effects = navEffects,
+            ) {
+                entry<MiRoute.Overview> {
+                    OverviewScreen(
                         state = state,
                         onRefresh = viewModel::refresh,
-                        onOpenSection = { selectedSectionName = it.name },
-                        onOpenSections = { selectedTab = 1 },
+                        onOpenSection = { openSection(it) },
+                        onOpenSections = { selectTab(1) },
                     )
-                    key == "tab:1" -> SectionsScreen(
+                }
+                entry<MiRoute.Sections> {
+                    SectionsScreen(
                         state = state,
                         onRefresh = viewModel::refresh,
-                        onOpenSection = { selectedSectionName = it.name },
+                        onOpenSection = { openSection(it) },
                     )
-                    else -> SettingsScreen(
+                }
+                entry<MiRoute.Settings> {
+                    SettingsScreen(
                         state = state,
                         settings = settings,
                         onSettingsChange = onSettingsChange,
                         onRefresh = viewModel::refresh,
                     )
+                }
+                entry<MiRoute.SectionDetail> { route ->
+                    val section = DeviceSection.entries.firstOrNull { it.name == route.section }
+                    if (section != null) {
+                        SectionDetailScreen(
+                            state = state,
+                            section = section,
+                            onBack = { navController.pop() },
+                            onRefresh = viewModel::refresh,
+                        )
+                    } else {
+                        SectionsScreen(
+                            state = state,
+                            onRefresh = viewModel::refresh,
+                            onOpenSection = { openSection(it) },
+                        )
+                    }
                 }
             }
         }
@@ -228,8 +275,7 @@ fun MiInfoApp(
                         gradient = ProgressiveBlur.Top,
                         colors = blurColors,
                         enabled = true,
-                    )
-                    .background(MiuixTheme.colorScheme.surface.copy(alpha = if (dark) 0.22f else 0.18f)),
+                    ),
             )
         }
         if (bottomBlurActive) {
@@ -245,8 +291,7 @@ fun MiInfoApp(
                         gradient = ProgressiveBlur.Bottom,
                         colors = blurColors,
                         enabled = true,
-                    )
-                    .background(MiuixTheme.colorScheme.surface.copy(alpha = if (dark) 0.22f else 0.18f)),
+                    ),
             )
         }
 
@@ -264,9 +309,9 @@ fun MiInfoApp(
                 subtitle = topSubtitle,
                 style = glassStyle,
                 navigationIcon = {
-                    if (selectedSection != null) {
+                    if (detailSection != null) {
                         GlassIconButton(
-                            onClick = { selectedSectionName = null },
+                            onClick = { navController.pop() },
                             backdrop = glassBackdrop,
                             style = glassStyle,
                         ) {
@@ -291,8 +336,8 @@ fun MiInfoApp(
                     .fillMaxWidth(),
                 color = if (topBlurActive) Color.Transparent else MiuixTheme.colorScheme.surface,
                 navigationIcon = {
-                    if (selectedSection != null) {
-                        BackAction(onBack = { selectedSectionName = null })
+                    if (detailSection != null) {
+                        BackAction(onBack = { navController.pop() })
                     }
                 },
                 actions = {
@@ -301,12 +346,12 @@ fun MiInfoApp(
             )
         }
 
-        if (selectedSection == null) {
+        if (detailSection == null) {
             if (settings.os4Style) {
                 GlassNavigationBar(
                     items = glassNavItems,
                     selectedIndex = selectedTab,
-                    onSelect = { selectedTab = it },
+                    onSelect = { selectTab(it) },
                     backdrop = glassBackdrop,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -321,19 +366,19 @@ fun MiInfoApp(
                 ) {
                     NavigationBarItem(
                         selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
+                        onClick = { selectTab(0) },
                         icon = MiuixIcons.Symbol.HomeScreen.toImageVector(),
                         label = "Обзор",
                     )
                     NavigationBarItem(
                         selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
+                        onClick = { selectTab(1) },
                         icon = MiuixIcons.Symbol.GridView.toImageVector(),
                         label = "Разделы",
                     )
                     NavigationBarItem(
                         selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 },
+                        onClick = { selectTab(2) },
                         icon = MiuixIcons.Symbol.Settings.toImageVector(),
                         label = "Настройки",
                     )
@@ -343,30 +388,58 @@ fun MiInfoApp(
     }
 }
 
-private fun appTransition(settings: AppSettings, forward: Boolean): ContentTransform {
-    val duration = settings.transitionDurationMs.coerceIn(50, 1000)
-    if (!settings.animations) {
-        return fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-    }
-    val full = tween<Float>(duration)
-    val half = tween<Float>(duration / 2)
-    val slide = tween<IntOffset>(duration)
+/** MiuiX navigation transition runtime with the selected style and duration. */
+private fun miuixTransition(settings: AppSettings): NavTransition {
+    if (!settings.animations) return NavTransitions.None
+    val duration = settings.transitionDurationMs.coerceIn(150, 600)
+    val motion = NavMotion(
+        programmatic = NavSettleSpec.Tween(
+            durationMillis = duration,
+            easing = NavProgrammaticEasing,
+        ),
+    )
     return when (settings.transitionStyle) {
-        AppTransitionStyle.SLIDE ->
-            (slideInHorizontally(animationSpec = slide) { width -> if (forward) width else -width } +
-                fadeIn(animationSpec = half)) togetherWith
-                (slideOutHorizontally(animationSpec = slide) { width -> if (forward) -width / 3 else width / 3 } +
-                    fadeOut(animationSpec = half))
+        // MiuiX built-in MiuixDefault geometry: full-width slide + quarter parallax + soft alpha.
+        AppTransitionStyle.SLIDE -> navGraphicsTransition(opaqueDepth = 1f, motion = motion) { scope ->
+            val width = scope.layoutSize.width.toFloat()
+            val d = scope.relativeDepth
+            val rtl = scope.layoutDirection == LayoutDirection.Rtl
+            if (d <= 0f) {
+                translationX = ((if (rtl) -1f else 1f) * (-d).coerceIn(0f, 1f) * width).roundToInt().toFloat()
+            } else {
+                val covered = d.coerceIn(0f, 1f)
+                translationX = (if (rtl) 1f else -1f) * covered * width * 0.25f
+                alpha = 1f - 0.1f * covered
+            }
+        }
 
-        AppTransitionStyle.MODAL ->
-            (slideInVertically(animationSpec = slide) { height -> height } + fadeIn(animationSpec = half)) togetherWith
-                fadeOut(animationSpec = half)
+        // MiuiX Modal geometry: bottom-up page, lower layer stays visible.
+        AppTransitionStyle.MODAL -> navGraphicsTransition(opaqueDepth = 2f, motion = motion) { scope ->
+            val d = scope.relativeDepth
+            if (d <= 0f) {
+                translationY = (-d).coerceIn(0f, 1f) * scope.layoutSize.height.toFloat()
+            }
+        }
 
-        AppTransitionStyle.FADE ->
-            fadeIn(animationSpec = full) togetherWith fadeOut(animationSpec = full)
+        AppTransitionStyle.FADE -> navGraphicsTransition(opaqueDepth = 1f, motion = motion) { scope ->
+            val d = scope.relativeDepth
+            alpha = if (d <= 0f) (1f + d).coerceIn(0f, 1f) else (1f - d).coerceIn(0f, 1f)
+        }
 
-        AppTransitionStyle.ZOOM ->
-            (scaleIn(animationSpec = full, initialScale = 0.92f) + fadeIn(animationSpec = half)) togetherWith
-                (scaleOut(animationSpec = full, targetScale = 1.04f) + fadeOut(animationSpec = half))
+        AppTransitionStyle.ZOOM -> navGraphicsTransition(opaqueDepth = 1f, motion = motion) { scope ->
+            val d = scope.relativeDepth
+            if (d <= 0f) {
+                val p = (-d).coerceIn(0f, 1f)
+                val s = 1f - 0.08f * p
+                scaleX = s
+                scaleY = s
+                alpha = 1f - p
+            } else {
+                val p = d.coerceIn(0f, 1f)
+                val s = 1f + 0.04f * p
+                scaleX = s
+                scaleY = s
+            }
+        }
     }
 }

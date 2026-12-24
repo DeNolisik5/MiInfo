@@ -25,14 +25,14 @@ enum class ThemeMode(val label: String) {
 
 /** Page transition animation style. */
 enum class AppTransitionStyle(val label: String) {
-    SLIDE("Слайд"),
+    SLIDE("MiuiX"),
     MODAL("Снизу"),
     FADE("Затухание"),
     ZOOM("Масштаб"),
 }
 
 /** Possible live refresh intervals in milliseconds. */
-val LIVE_INTERVAL_OPTIONS_MS = listOf(500L, 1000L, 2000L, 5000L, 10000L)
+val LIVE_INTERVAL_OPTIONS_MS = listOf(250L, 500L, 1000L, 2000L, 5000L, 10000L)
 
 /** All visual, live-update and root preferences of MiInfo. */
 data class AppSettings(
@@ -45,7 +45,7 @@ data class AppSettings(
     val blurBandHeight: Float = 96f,
     val animations: Boolean = true,
     val transitionStyle: AppTransitionStyle = AppTransitionStyle.SLIDE,
-    val transitionDurationMs: Int = 320,
+    val transitionDurationMs: Int = 500,
     val liveIntervalMs: Long = 2000L,
     val rootMode: Boolean = false,
 )
@@ -89,7 +89,7 @@ object SettingsPrefs {
             blurBandHeight = prefs.getFloat(KEY_BLUR_BAND_HEIGHT, 96f).coerceIn(48f, 160f),
             animations = prefs.getBoolean(KEY_ANIMATIONS, true),
             transitionStyle = transition,
-            transitionDurationMs = prefs.getInt(KEY_TRANSITION_DURATION, 320).coerceIn(150, 600),
+            transitionDurationMs = prefs.getInt(KEY_TRANSITION_DURATION, 500).coerceIn(150, 600),
             liveIntervalMs = live,
             rootMode = prefs.getBoolean(KEY_ROOT_MODE, false),
         )

@@ -169,13 +169,14 @@ class SystemInfoRepository(context: Context) {
         val base = readLiveStats(appContext, activityManager, cpuReader, snapshot.cores)
         if (!useRoot || snapshot.rootStatus != RootStatus.GRANTED) return base
         val root = RootShell()
-        val (rootFreqs, rootTemp) = readRootLive(root, snapshot.cores.map { it.index })
+        val rootLive = readRootLive(root, snapshot.cores.map { it.index })
         val mergedFreqs = base.coreCurrentKHz.mapIndexed { index, value ->
-            value ?: rootFreqs.getOrNull(index)
+            value ?: rootLive.coreFreqKHz.getOrNull(index)
         }
         return base.copy(
             coreCurrentKHz = if (mergedFreqs.any { it != null }) mergedFreqs else base.coreCurrentKHz,
-            socTemperatureC = rootTemp ?: base.socTemperatureC,
+            socTemperatureC = rootLive.socTemperatureC ?: base.socTemperatureC,
+            gpuFrequencyKHz = rootLive.gpuFrequencyKHz ?: base.gpuFrequencyKHz,
         )
     }
 

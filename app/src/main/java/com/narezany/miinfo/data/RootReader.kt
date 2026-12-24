@@ -254,30 +254,83 @@ private fun rootFilesRead(root: RootShell, paths: List<String>): Map<String, Str
 private fun parseLong(raw: String?): Long? =
     raw?.trim()?.lineSequence()?.firstOrNull()?.trim()?.toLongOrNull()?.takeIf { it != 0L }
 
-internal fun readRootLive(root: RootShell, cpuIds: List<Int>): Pair<List<Long?>, Float?> {
-    val files = root.readFiles(cpuIds.map { "/sys/devices/system/cpu/cpu$it/cpufreq/scaling_cur_freq" })
-    val freqs = cpuIds.map { id -> parseLong(files["/sys/devices/system/cpu/cpu$id/cpufreq/scaling_cur_freq"]) }
-    val thermalRaw = root.run(
+internal data class RootLiveData(
+    val coreFreqKHz: List<Long?>,
+    val socTemperatureC: Float?,
+    val gpuFrequencyKHz: Long?,
+)
+
+internal fun readRootLive(root: RootShell, cpuIds: List<Int>): RootLiveData {
+    if (cpuIds.isEmpty()) return RootLiveData(emptyList(), null, null)
+    val ids = cpuIds.joinToString(" ")
+    // One su invocation per live tick: CPU frequencies, thermal zones and GPU clock together.
+    val command = "for id in $ids; do " +
+        "echo \"===CORE:\$id===\"; " +
+        "cat /sys/devices/system/cpu/cpu\$id/cpufreq/scaling_cur_freq 2>/dev/null; " +
+        "done; " +
         "for z in /sys/class/thermal/thermal_zone*; do " +
-            "t=\$(cat \"\$z/type\" 2>/dev/null); " +
-            "v=\$(cat \"\$z/temp\" 2>/dev/null); " +
-            "echo \"\$t|\$v\"; done",
-        timeoutSeconds = 5L,
-    )
+        "t=\$(cat \"\$z/type\" 2>/dev/null); v=\$(cat \"\$z/temp\" 2>/dev/null); " +
+        "echo \"===THERMAL:\$t===\"; echo \"\$v\"; done; " +
+        "echo \"===GPU===\"; " +
+        "cat /sys/class/kgsl/kgsl-3d0/gpuclk 2>/dev/null; " +
+        "cat /sys/class/kgsl/kgsl-3d0/devfreq/cur_freq 2>/dev/null; " +
+        "cat /sys/kernel/gpu/gpu_freq 2>/dev/null"
+    val raw = root.run(command, timeoutSeconds = 3L)
+        ?: return RootLiveData(cpuIds.map { null }, null, null)
+    val freqsById = mutableMapOf<Int, Long>()
+    var currentCore: Int? = null
+    var thermalType: String? = null
+    var readingGpu = false
     var temp: Float? = null
-    thermalRaw?.lineSequence()?.forEach { line ->
-        if (temp != null) return@forEach
-        val parts = line.split('|', limit = 2)
-        if (parts.size != 2) return@forEach
-        val type = parts[0].lowercase()
-        if (!listOf("cpu", "soc", "tsens", "board", "gpu").any { it in type }) return@forEach
-        val raw = parts[1].trim().toDoubleOrNull() ?: return@forEach
-        val celsius = when {
-            abs(raw) > 1000.0 -> (raw / 1000.0).toFloat()
-            abs(raw) > 200.0 -> (raw / 10.0).toFloat()
-            else -> raw.toFloat()
+    var gpuKHz: Long? = null
+    for (line in raw.lineSequence()) {
+        val trimmed = line.trim()
+        when {
+            trimmed.startsWith("===CORE:") && trimmed.endsWith("===") -> {
+                currentCore = trimmed.removePrefix("===CORE:").removeSuffix("===").toIntOrNull()
+                thermalType = null
+                readingGpu = false
+            }
+            trimmed.startsWith("===THERMAL:") && trimmed.endsWith("===") -> {
+                currentCore = null
+                readingGpu = false
+                thermalType = trimmed.removePrefix("===THERMAL:").removeSuffix("===")
+            }
+            trimmed == "===GPU===" -> {
+                currentCore = null
+                thermalType = null
+                readingGpu = true
+            }
+            trimmed.isNotEmpty() -> {
+                val coreId = currentCore
+                if (coreId != null) {
+                    trimmed.toLongOrNull()?.takeIf { it > 0L }?.let { freqsById[coreId] = it }
+                } else if (readingGpu) {
+                    if (gpuKHz == null) {
+                        val value = trimmed.toLongOrNull()?.takeIf { it > 0L }
+                        if (value != null) gpuKHz = if (value > 10_000_000L) value / 1000L else value
+                    }
+                } else if (temp == null) {
+                    val type = thermalType?.lowercase()
+                    val value = trimmed.toDoubleOrNull()
+                    if (type != null && isSocThermalType(type) && value != null) {
+                        val celsius = when {
+                            abs(value) > 1000.0 -> (value / 1000.0).toFloat()
+                            abs(value) > 200.0 -> (value / 10.0).toFloat()
+                            else -> value.toFloat()
+                        }
+                        if (celsius in -60f..200f) temp = celsius
+                    }
+                }
+            }
         }
-        if (celsius in -60f..200f) temp = celsius
     }
-    return freqs to temp
+    return RootLiveData(
+        coreFreqKHz = cpuIds.map { freqsById[it] },
+        socTemperatureC = temp,
+        gpuFrequencyKHz = gpuKHz,
+    )
 }
+
+private fun isSocThermalType(type: String): Boolean =
+    listOf("cpu", "soc", "tsens", "board", "gpu").any { it in type }

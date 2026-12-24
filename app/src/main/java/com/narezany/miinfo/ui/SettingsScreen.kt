@@ -84,14 +84,14 @@ fun SettingsScreen(
                         checked = settings.animations,
                         onCheckedChange = { onSettingsChange(settings.copy(animations = it)) },
                         title = "Анимация переходов",
-                        summary = "Плавная смена вкладок и открытие разделов",
+                        summary = "Плавные переходы MiuiX между вкладками и разделами",
                     )
                 }
             }
             item(key = "transition") {
                 ChoiceCard(
-                    title = "Тип перехода",
-                    summary = if (settings.animations) "Выберите анимацию между страницами" else "Включите анимацию переходов",
+                    title = "Переход MiuiX",
+                    summary = if (settings.animations) "Навигация MiuiX: выберите тип анимации" else "Включите анимацию переходов",
                     options = AppTransitionStyle.entries.map { style ->
                         ChoiceOption(
                             label = style.label,
@@ -114,7 +114,7 @@ fun SettingsScreen(
                         onValueChange = {
                             onSettingsChange(settings.copy(transitionDurationMs = it.roundToInt().coerceIn(150, 600)))
                         },
-                        title = "Длительность перехода",
+                        title = "Длительность перехода MiuiX",
                         summary = "Скорость анимации между страницами",
                         valueText = "${settings.transitionDurationMs} мс",
                         valueRange = 150f..600f,
@@ -197,7 +197,7 @@ fun SettingsScreen(
             item(key = "live-speed") {
                 ChoiceCard(
                     title = "Скорость обновления",
-                    summary = "Как часто обновляются частоты ядер, память и батарея",
+                    summary = "Real-Time — 0,25 с, лучше всего с root (один быстрый su-запрос за тик)",
                     options = LIVE_INTERVAL_OPTIONS_MS.map { interval ->
                         ChoiceOption(
                             label = liveIntervalLabel(interval),
@@ -281,7 +281,7 @@ fun SettingsScreen(
             item(key = "about") {
                 InfoRowsCard(
                     rows = listOf(
-                        InfoRow("Версия", "1.5.0"),
+                        InfoRow("Версия", "1.6.0"),
                         InfoRow("Интерфейс", "Miuix · Jetpack Compose"),
                         InfoRow("Платформа", "Android 8.0+"),
                         InfoRow("Режим работы", "Только офлайн"),
@@ -396,6 +396,7 @@ private fun ThemeCard(
 }
 
 private fun liveIntervalLabel(ms: Long): String = when (ms) {
+    250L -> "Real-Time"
     500L -> "0,5 с"
     1000L -> "1 с"
     2000L -> "2 с"
