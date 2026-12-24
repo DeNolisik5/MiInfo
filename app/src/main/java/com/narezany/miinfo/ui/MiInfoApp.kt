@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -349,15 +350,16 @@ private fun appTransition(settings: AppSettings, forward: Boolean): ContentTrans
     }
     val full = tween<Float>(duration)
     val half = tween<Float>(duration / 2)
+    val slide = tween<IntOffset>(duration)
     return when (settings.transitionStyle) {
         AppTransitionStyle.SLIDE ->
-            (slideInHorizontally(animationSpec = full) { width -> if (forward) width else -width } +
+            (slideInHorizontally(animationSpec = slide) { width -> if (forward) width else -width } +
                 fadeIn(animationSpec = half)) togetherWith
-                (slideOutHorizontally(animationSpec = full) { width -> if (forward) -width / 3 else width / 3 } +
+                (slideOutHorizontally(animationSpec = slide) { width -> if (forward) -width / 3 else width / 3 } +
                     fadeOut(animationSpec = half))
 
         AppTransitionStyle.MODAL ->
-            (slideInVertically(animationSpec = full) { height -> height } + fadeIn(animationSpec = half)) togetherWith
+            (slideInVertically(animationSpec = slide) { height -> height } + fadeIn(animationSpec = half)) togetherWith
                 fadeOut(animationSpec = half)
 
         AppTransitionStyle.FADE ->
