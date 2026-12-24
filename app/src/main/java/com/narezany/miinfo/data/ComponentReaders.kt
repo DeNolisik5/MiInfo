@@ -2,6 +2,7 @@ package com.narezany.miinfo.data
 
 import android.app.ActivityManager
 import android.content.Context
+import android.app.usage.StorageStatsManager
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
@@ -24,7 +25,6 @@ import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.os.storage.StorageManager
-import android.os.storage.StorageStatsManager
 import android.os.storage.StorageVolume
 import android.provider.Settings
 import android.telephony.TelephonyManager
@@ -171,10 +171,17 @@ internal fun readStorage(ctx: Context): StorageRead {
         var free = 0L
 
         if (mounted) {
-            val uuid = if (vol.isPrimary) StorageManager.UUID_DEFAULT else vol.uuid
-            if (stats != null && !uuid.isNullOrBlank()) {
-                total = runCatching { stats.getTotalBytes(uuid) }.getOrDefault(0L)
-                free = runCatching { stats.getFreeBytes(uuid) }.getOrDefault(0L)
+            if (stats != null) {
+                if (vol.isPrimary) {
+                    total = runCatching { stats.getTotalBytes(StorageManager.UUID_DEFAULT) }.getOrDefault(0L)
+                    free = runCatching { stats.getFreeBytes(StorageManager.UUID_DEFAULT) }.getOrDefault(0L)
+                } else {
+                    val uuid = vol.uuid
+                    if (!uuid.isNullOrBlank()) {
+                        total = runCatching { stats.getTotalBytes(uuid) }.getOrDefault(0L)
+                        free = runCatching { stats.getFreeBytes(uuid) }.getOrDefault(0L)
+                    }
+                }
             }
             if (total <= 0L) {
                 val dir = storageVolumeDirectory(vol)
@@ -574,10 +581,10 @@ internal fun readDisplay(ctx: Context): DisplayRead {
 }
 
 private fun hdrTypeLabel(type: Int): String = when (type) {
-    Display.HDR_TYPE_DOLBY_VISION -> "Dolby Vision"
-    Display.HDR_TYPE_HDR10 -> "HDR10"
-    Display.HDR_TYPE_HLG -> "HLG"
-    Display.HDR_TYPE_HDR10_PLUS -> "HDR10+"
+    Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION -> "Dolby Vision"
+    Display.HdrCapabilities.HDR_TYPE_HDR10 -> "HDR10"
+    Display.HdrCapabilities.HDR_TYPE_HLG -> "HLG"
+    Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS -> "HDR10+"
     else -> "Тип $type"
 }
 
@@ -741,7 +748,6 @@ private fun simStateLabel(state: Int): String = when (state) {
     TelephonyManager.SIM_STATE_PERM_DISABLED -> "Заблокирована"
     TelephonyManager.SIM_STATE_CARD_IO_ERROR -> "Ошибка SIM"
     TelephonyManager.SIM_STATE_CARD_RESTRICTED -> "Ограничена"
-    TelephonyManager.SIM_STATE_LOADED -> "Загружена"
     else -> "Неизвестно"
 }
 

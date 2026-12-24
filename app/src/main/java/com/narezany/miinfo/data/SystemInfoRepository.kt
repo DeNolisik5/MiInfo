@@ -227,7 +227,7 @@ class SystemInfoRepository(context: Context) {
             add(InfoRow("ID сборки", Build.ID?.takeIf { it.isNotBlank() } ?: "—"))
             add(InfoRow("Тип сборки", Build.TYPE?.takeIf { it.isNotBlank() } ?: "—"))
             add(InfoRow("Теги сборки", Build.TAGS?.takeIf { it.isNotBlank() } ?: "—"))
-            Build.BASE_OS?.takeIf { it.isNotBlank() }?.let { add(InfoRow("Base OS", it)) }
+            Build.VERSION.BASE_OS?.takeIf { it.isNotBlank() }?.let { add(InfoRow("Base OS", it)) }
             add(InfoRow("Загрузчик", Build.BOOTLOADER?.takeIf { it.isNotBlank() } ?: "—"))
             add(InfoRow("Радиомодуль", radio))
             add(InfoRow("Время сборки", buildTime))
