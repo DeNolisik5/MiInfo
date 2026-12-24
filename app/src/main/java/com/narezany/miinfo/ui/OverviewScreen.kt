@@ -61,17 +61,11 @@ fun OverviewScreen(
     modifier: Modifier = Modifier,
 ) {
     val snapshot = state.snapshot
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(MiuixTheme.colorScheme.surface),
     ) {
-        SmallTopAppBar(
-            title = "MiInfo",
-            subtitle = snapshot?.let { "${it.device.manufacturer} ${it.device.model}" }
-                ?: "Сведения об устройстве",
-            actions = { RefreshAction(refreshing = state.refreshing, onRefresh = onRefresh) },
-        )
         when {
             snapshot == null && state.loading -> LoadingContent()
             snapshot == null -> ErrorContent(message = state.error, onRetry = onRefresh)
@@ -152,7 +146,7 @@ private fun OverviewContent(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 28.dp),
+        contentPadding = screenContentPadding(),
     ) {
         if (state.error != null) {
             item(key = "error-banner") {
@@ -497,6 +491,30 @@ internal fun CpuLiveCard(snapshot: SystemSnapshot, live: LiveStats?) {
                         repeat(4 - rowCores.size) {
                             Spacer(modifier = Modifier.weight(1f))
                         }
+                    }
+                }
+            }
+            val socTemp = live.socTemperatureC
+            val gpuFreq = live.gpuFrequencyKHz
+            if (socTemp != null || gpuFreq != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (socTemp != null) {
+                        Text(
+                            text = "SoC: ${Formats.temperature(socTemp)}",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                    if (gpuFreq != null) {
+                        Text(
+                            text = "GPU: ${Formats.freq(gpuFreq)}",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
                     }
                 }
             }

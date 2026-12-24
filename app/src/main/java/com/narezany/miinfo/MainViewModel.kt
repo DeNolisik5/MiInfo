@@ -7,6 +7,8 @@ import com.narezany.miinfo.data.LiveStats
 import com.narezany.miinfo.data.MainUiState
 import com.narezany.miinfo.data.SystemInfoRepository
 import com.narezany.miinfo.data.SystemSnapshot
+import com.narezany.miinfo.ui.AppSettings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -26,17 +28,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var refreshJob: Job? = null
     private var liveJob: Job? = null
     private var foreground = false
+    private var liveIntervalMs: Long = 2000L
+    private var rootEnabled: Boolean = false
 
     init {
         refresh()
     }
 
-    fun refresh() {
+    /** Applies live-interval and root-mode changes from settings. */
+    fun applySettings(settings: AppSettings) {
+        val rootChanged = settings.rootMode != rootEnabled
+        val intervalChanged = settings.liveIntervalMs != liveIntervalMs
+        rootEnabled = settings.rootMode
+        liveIntervalMs = settings.liveIntervalMs.coerceIn(250L, 60_000L)
+        when {
+            rootChanged -> refreshInternal(force = true)
+            intervalChanged -> {
+                liveJob?.cancel()
+                liveJob = null
+                startLiveIfNeeded()
+            }
+        }
+    }
+
+    fun refresh() = refreshInternal(force = false)
+
+    private fun refreshInternal(force: Boolean) {
+        if (force) {
+            refreshJob?.cancel()
+            refreshJob = null
+        }
         if (refreshJob?.isActive == true) return
+        val useRoot = rootEnabled
         refreshJob = viewModelScope.launch {
             _uiState.update { it.copy(refreshing = true, error = null) }
             val result = withContext(Dispatchers.IO) {
-                runCatching { repository.readSnapshot() }
+                runCatching { repository.readSnapshot(useRoot = useRoot) }
             }
             result.onSuccess { snapshot ->
                 _uiState.update { state ->
@@ -51,6 +78,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 liveJob = null
                 startLiveIfNeeded()
             }.onFailure { throwable ->
+                if (throwable is CancellationException) return@launch
                 val message = throwable.message?.takeIf { it.isNotBlank() }
                     ?: throwable.javaClass.simpleName
                 _uiState.update { state ->
@@ -64,7 +92,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Starts or stops the two-second live refresh while the UI is visible. */
+    /** Starts or stops the live refresh while the UI is visible. */
     fun setForeground(active: Boolean) {
         foreground = active
         if (!active) {
@@ -82,12 +110,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         liveJob = viewModelScope.launch {
             while (isActive) {
                 val live: LiveStats? = withContext(Dispatchers.IO) {
-                    runCatching { repository.readLive(snapshot) }.getOrNull()
+                    runCatching { repository.readLive(snapshot, useRoot = rootEnabled) }.getOrNull()
                 }
                 if (live != null) {
                     _uiState.update { it.copy(live = live) }
                 }
-                delay(2000L)
+                delay(liveIntervalMs)
             }
         }
     }

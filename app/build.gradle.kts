@@ -14,8 +14,8 @@ android {
         applicationId = "com.narezany.miinfo"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.5.0"
     }
 
     buildTypes {
@@ -93,6 +93,8 @@ dependencies {
     implementation(libs.miuix.ui)
     implementation(libs.miuix.preference)
     implementation(libs.miuix.icons.symbol)
+    implementation(libs.miuix.blur)
+    implementation(libs.miuix.glass)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

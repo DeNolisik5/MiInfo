@@ -35,16 +35,11 @@ fun SectionsScreen(
     modifier: Modifier = Modifier,
 ) {
     val snapshot = state.snapshot
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(MiuixTheme.colorScheme.surface),
     ) {
-        SmallTopAppBar(
-            title = "Разделы",
-            subtitle = "Система и аппаратные компоненты",
-            actions = { RefreshAction(refreshing = state.refreshing, onRefresh = onRefresh) },
-        )
         if (snapshot == null) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (state.loading) {
@@ -65,7 +60,7 @@ fun SectionsScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 28.dp),
+                contentPadding = screenContentPadding(),
             ) {
                 item(key = "title") {
                     SmallTitle(text = "Компоненты")

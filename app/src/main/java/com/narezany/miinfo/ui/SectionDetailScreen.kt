@@ -40,17 +40,11 @@ fun SectionDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val snapshot = state.snapshot
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(MiuixTheme.colorScheme.surface),
     ) {
-        SmallTopAppBar(
-            title = section.title,
-            subtitle = snapshot?.sectionSummaries?.get(section).orEmpty(),
-            navigationIcon = { BackAction(onBack = onBack) },
-            actions = { RefreshAction(refreshing = state.refreshing, onRefresh = onRefresh) },
-        )
         if (snapshot == null) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (state.loading) {
@@ -73,7 +67,7 @@ fun SectionDetailScreen(
             val summary = snapshot.sectionSummaries[section].orEmpty()
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 28.dp),
+                contentPadding = screenContentPadding(),
             ) {
                 item(key = "summary") {
                     SectionSummaryCard(section = section, summary = summary)

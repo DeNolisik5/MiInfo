@@ -23,14 +23,28 @@ class SystemInfoRepository(context: Context) {
     private val packageManager: PackageManager = appContext.packageManager
     private val cpuReader = CpuReader()
 
-    fun readSnapshot(): SystemSnapshot {
+    fun readSnapshot(useRoot: Boolean = false): SystemSnapshot {
         val cpuInfo = cpuReader.cpuInfoFields()
         val ids = cpuReader.cpuIds()
-        val cores = ids.map { cpuReader.readCore(it) }
+        val rootShell = if (useRoot) RootShell() else null
+        val rootStatus = rootShell?.probe() ?: RootStatus.DISABLED
+        val root = rootShell?.takeIf { rootStatus == RootStatus.GRANTED }
+        val rootExtras = root?.let { readRootExtras(it, ids) }
+        val cores = ids.map { core ->
+            val base = cpuReader.readCore(core)
+            val governor = rootExtras?.governors?.get(core)?.takeIf { it.isNotBlank() }
+                ?: cpuReader.readGovernor(core)
+            base.copy(
+                minKHz = base.minKHz ?: rootExtras?.coreMin?.get(core),
+                maxKHz = base.maxKHz ?: rootExtras?.coreMax?.get(core),
+                governor = governor,
+            )
+        }
         val coreCount = cores.size.coerceAtLeast(1)
         val minKHz = cores.mapNotNull { it.minKHz }.minOrNull()
         val maxKHz = cores.mapNotNull { it.maxKHz }.maxOrNull()
-        val governor = cores.firstOrNull()?.let { cpuReader.readGovernor(it.index) }
+        val governor = cores.firstOrNull()?.governor?.takeIf { it.isNotBlank() }
+            ?: cores.firstOrNull()?.let { cpuReader.readGovernor(it.index) }
         val soc = readSocInfo(cpuInfo)
 
         val uname = runCatching { Os.uname() }.getOrNull()
@@ -94,22 +108,25 @@ class SystemInfoRepository(context: Context) {
             coreCount = coreCount,
             unameRelease = uname?.release?.takeIf { it.isNotBlank() },
             unameVersion = uname?.version?.takeIf { it.isNotBlank() },
+            rootStatus = rootStatus,
         )
         val cpuGroups = buildCpuGroups(cpuSummary, cores, cpuInfo, architecture, is64Bit)
         val sensorGroups = buildSensorGroups(sensorRead.sensors)
+        fun withRoot(section: DeviceSection, base: List<InfoGroup>): List<InfoGroup> =
+            base + rootExtras?.groups?.get(section).orEmpty()
 
         val groups: Map<DeviceSection, List<InfoGroup>> = mapOf(
-            DeviceSection.DEVICE to deviceGroups,
-            DeviceSection.CPU to cpuGroups,
-            DeviceSection.GPU to gpuRead.groups,
-            DeviceSection.MEMORY to memoryRead.groups,
-            DeviceSection.STORAGE to storageRead.groups,
-            DeviceSection.BATTERY to batteryRead.groups,
-            DeviceSection.DISPLAY to displayRead.groups,
-            DeviceSection.NETWORK to networkRead.groups,
-            DeviceSection.CAMERAS to cameraRead.groups,
-            DeviceSection.SENSORS to sensorGroups,
-            DeviceSection.FEATURES to featuresRead.groups,
+            DeviceSection.DEVICE to withRoot(DeviceSection.DEVICE, deviceGroups),
+            DeviceSection.CPU to withRoot(DeviceSection.CPU, cpuGroups),
+            DeviceSection.GPU to withRoot(DeviceSection.GPU, gpuRead.groups),
+            DeviceSection.MEMORY to withRoot(DeviceSection.MEMORY, memoryRead.groups),
+            DeviceSection.STORAGE to withRoot(DeviceSection.STORAGE, storageRead.groups),
+            DeviceSection.BATTERY to withRoot(DeviceSection.BATTERY, batteryRead.groups),
+            DeviceSection.DISPLAY to withRoot(DeviceSection.DISPLAY, displayRead.groups),
+            DeviceSection.NETWORK to withRoot(DeviceSection.NETWORK, networkRead.groups),
+            DeviceSection.CAMERAS to withRoot(DeviceSection.CAMERAS, cameraRead.groups),
+            DeviceSection.SENSORS to withRoot(DeviceSection.SENSORS, sensorGroups),
+            DeviceSection.FEATURES to withRoot(DeviceSection.FEATURES, featuresRead.groups),
         )
 
         val cpuSummaryText = buildList {
@@ -144,11 +161,23 @@ class SystemInfoRepository(context: Context) {
             cameras = cameraRead.cameras,
             sectionSummaries = summaries,
             loadedAtMillis = System.currentTimeMillis(),
+            rootStatus = rootStatus,
         )
     }
 
-    fun readLive(snapshot: SystemSnapshot): LiveStats =
-        readLiveStats(appContext, activityManager, cpuReader, snapshot.cores)
+    fun readLive(snapshot: SystemSnapshot, useRoot: Boolean = false): LiveStats {
+        val base = readLiveStats(appContext, activityManager, cpuReader, snapshot.cores)
+        if (!useRoot || snapshot.rootStatus != RootStatus.GRANTED) return base
+        val root = RootShell()
+        val (rootFreqs, rootTemp) = readRootLive(root, snapshot.cores.map { it.index })
+        val mergedFreqs = base.coreCurrentKHz.mapIndexed { index, value ->
+            value ?: rootFreqs.getOrNull(index)
+        }
+        return base.copy(
+            coreCurrentKHz = if (mergedFreqs.any { it != null }) mergedFreqs else base.coreCurrentKHz,
+            socTemperatureC = rootTemp ?: base.socTemperatureC,
+        )
+    }
 
     private data class SocInfo(val model: String, val manufacturer: String)
 
@@ -195,6 +224,7 @@ class SystemInfoRepository(context: Context) {
         coreCount: Int,
         unameRelease: String?,
         unameVersion: String?,
+        rootStatus: RootStatus,
     ): List<InfoGroup> {
         val resolver = appContext.contentResolver
         val friendlyName = runCatching {
@@ -290,6 +320,7 @@ class SystemInfoRepository(context: Context) {
             InfoRow("Найденные пути", if (rootSigns.isEmpty()) "—" else rootSigns.joinToString(", ")),
             InfoRow("Патч безопасности", securityPatch),
             InfoRow("Тестовые ключи", if (Build.TAGS?.contains("test-keys") == true) "Да" else "Нет"),
+            InfoRow("Режим root (MiInfo)", rootStatus.label),
         )
 
         return listOf(

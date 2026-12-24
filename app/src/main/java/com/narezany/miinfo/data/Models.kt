@@ -23,6 +23,7 @@ data class CoreInfo(
     val index: Int,
     val minKHz: Long?,
     val maxKHz: Long?,
+    val governor: String? = null,
 )
 
 data class CpuSummary(
@@ -125,6 +126,8 @@ data class LiveStats(
     val ramTotalBytes: Long,
     val coreCurrentKHz: List<Long?>,
     val loadAverage: String?,
+    val socTemperatureC: Float? = null,
+    val gpuFrequencyKHz: Long? = null,
 )
 
 data class SystemSnapshot(
@@ -139,6 +142,7 @@ data class SystemSnapshot(
     val cameras: List<CameraInfo>,
     val sectionSummaries: Map<DeviceSection, String>,
     val loadedAtMillis: Long,
+    val rootStatus: RootStatus = RootStatus.DISABLED,
 )
 
 data class MainUiState(

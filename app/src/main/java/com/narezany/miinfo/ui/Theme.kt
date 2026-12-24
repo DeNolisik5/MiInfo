@@ -23,24 +23,94 @@ enum class ThemeMode(val label: String) {
     DARK("Тёмная"),
 }
 
-/** Stores the only user preference of MiInfo in the app's private storage. */
-object ThemePrefs {
+/** Page transition animation style. */
+enum class AppTransitionStyle(val label: String) {
+    SLIDE("Слайд"),
+    MODAL("Снизу"),
+    FADE("Затухание"),
+    ZOOM("Масштаб"),
+}
+
+/** Possible live refresh intervals in milliseconds. */
+val LIVE_INTERVAL_OPTIONS_MS = listOf(500L, 1000L, 2000L, 5000L, 10000L)
+
+/** All visual, live-update and root preferences of MiInfo. */
+data class AppSettings(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val os4Style: Boolean = false,
+    val topBlur: Boolean = true,
+    val bottomBlur: Boolean = true,
+    val topBlurRadius: Float = 24f,
+    val bottomBlurRadius: Float = 24f,
+    val blurBandHeight: Float = 96f,
+    val animations: Boolean = true,
+    val transitionStyle: AppTransitionStyle = AppTransitionStyle.SLIDE,
+    val transitionDurationMs: Int = 320,
+    val liveIntervalMs: Long = 2000L,
+    val rootMode: Boolean = false,
+)
+
+/** Stores user preferences in the app's private storage. */
+object SettingsPrefs {
     private const val FILE_NAME = "miinfo_settings"
     private const val KEY_THEME = "theme_mode"
+    private const val KEY_OS4 = "os4_style"
+    private const val KEY_TOP_BLUR = "top_blur"
+    private const val KEY_BOTTOM_BLUR = "bottom_blur"
+    private const val KEY_TOP_BLUR_RADIUS = "top_blur_radius"
+    private const val KEY_BOTTOM_BLUR_RADIUS = "bottom_blur_radius"
+    private const val KEY_BLUR_BAND_HEIGHT = "blur_band_height"
+    private const val KEY_ANIMATIONS = "animations"
+    private const val KEY_TRANSITION_STYLE = "transition_style"
+    private const val KEY_TRANSITION_DURATION = "transition_duration"
+    private const val KEY_LIVE_INTERVAL = "live_interval_ms"
+    private const val KEY_ROOT_MODE = "root_mode"
 
-    fun load(context: Context): ThemeMode {
-        val raw = runCatching {
+    fun load(context: Context): AppSettings {
+        val prefs = runCatching {
             context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
-                .getString(KEY_THEME, ThemeMode.SYSTEM.name)
-        }.getOrNull()
-        return ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.SYSTEM
+        }.getOrNull() ?: return AppSettings()
+        val theme = prefs.getString(KEY_THEME, ThemeMode.SYSTEM.name)
+            ?.let { raw -> ThemeMode.entries.firstOrNull { it.name == raw } }
+            ?: ThemeMode.SYSTEM
+        val transition = prefs.getString(KEY_TRANSITION_STYLE, AppTransitionStyle.SLIDE.name)
+            ?.let { raw -> AppTransitionStyle.entries.firstOrNull { it.name == raw } }
+            ?: AppTransitionStyle.SLIDE
+        val live = prefs.getLong(KEY_LIVE_INTERVAL, 2000L)
+            .takeIf { it in LIVE_INTERVAL_OPTIONS_MS }
+            ?: 2000L
+        return AppSettings(
+            themeMode = theme,
+            os4Style = prefs.getBoolean(KEY_OS4, false),
+            topBlur = prefs.getBoolean(KEY_TOP_BLUR, true),
+            bottomBlur = prefs.getBoolean(KEY_BOTTOM_BLUR, true),
+            topBlurRadius = prefs.getFloat(KEY_TOP_BLUR_RADIUS, 24f).coerceIn(4f, 64f),
+            bottomBlurRadius = prefs.getFloat(KEY_BOTTOM_BLUR_RADIUS, 24f).coerceIn(4f, 64f),
+            blurBandHeight = prefs.getFloat(KEY_BLUR_BAND_HEIGHT, 96f).coerceIn(48f, 160f),
+            animations = prefs.getBoolean(KEY_ANIMATIONS, true),
+            transitionStyle = transition,
+            transitionDurationMs = prefs.getInt(KEY_TRANSITION_DURATION, 320).coerceIn(150, 600),
+            liveIntervalMs = live,
+            rootMode = prefs.getBoolean(KEY_ROOT_MODE, false),
+        )
     }
 
-    fun save(context: Context, mode: ThemeMode) {
+    fun save(context: Context, settings: AppSettings) {
         runCatching {
             context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
                 .edit()
-                .putString(KEY_THEME, mode.name)
+                .putString(KEY_THEME, settings.themeMode.name)
+                .putBoolean(KEY_OS4, settings.os4Style)
+                .putBoolean(KEY_TOP_BLUR, settings.topBlur)
+                .putBoolean(KEY_BOTTOM_BLUR, settings.bottomBlur)
+                .putFloat(KEY_TOP_BLUR_RADIUS, settings.topBlurRadius)
+                .putFloat(KEY_BOTTOM_BLUR_RADIUS, settings.bottomBlurRadius)
+                .putFloat(KEY_BLUR_BAND_HEIGHT, settings.blurBandHeight)
+                .putBoolean(KEY_ANIMATIONS, settings.animations)
+                .putString(KEY_TRANSITION_STYLE, settings.transitionStyle.name)
+                .putInt(KEY_TRANSITION_DURATION, settings.transitionDurationMs)
+                .putLong(KEY_LIVE_INTERVAL, settings.liveIntervalMs)
+                .putBoolean(KEY_ROOT_MODE, settings.rootMode)
                 .apply()
         }
     }

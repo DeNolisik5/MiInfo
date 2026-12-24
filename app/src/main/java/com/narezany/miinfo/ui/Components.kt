@@ -2,6 +2,10 @@ package com.narezany.miinfo.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateTopPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +44,13 @@ import top.yukonga.miuix.kmp.icon.symbol.Resolution
 import top.yukonga.miuix.kmp.icon.symbol.Wlan
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/** Padding for screen content that sits under floating top and bottom bars. */
+@Composable
+fun screenContentPadding(): PaddingValues {
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    return PaddingValues(top = statusTop + 78.dp, bottom = 124.dp)
+}
 
 @Composable
 fun InfoRowView(row: InfoRow, modifier: Modifier = Modifier) {

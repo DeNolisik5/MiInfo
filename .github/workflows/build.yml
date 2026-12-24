@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    name: Assemble debug and release APK
+    name: Assemble release APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -38,24 +38,13 @@ jobs:
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace --no-daemon
 
-      - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace --no-daemon
-
       - name: Build release APK
         run: ./gradlew :app:assembleRelease --stacktrace --no-daemon
 
       - name: Show APK info
         run: |
-          ls -lh app/build/outputs/apk/debug/ app/build/outputs/apk/release/
-          sha256sum app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk
-
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: miinfo-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
+          ls -lh app/build/outputs/apk/release/
+          sha256sum app/build/outputs/apk/release/app-release.apk
 
       - name: Upload release APK
         uses: actions/upload-artifact@v4
