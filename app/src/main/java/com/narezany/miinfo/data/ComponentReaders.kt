@@ -35,6 +35,7 @@ import java.io.File
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -176,8 +177,8 @@ internal fun readStorage(ctx: Context): StorageRead {
                     total = runCatching { stats.getTotalBytes(StorageManager.UUID_DEFAULT) }.getOrDefault(0L)
                     free = runCatching { stats.getFreeBytes(StorageManager.UUID_DEFAULT) }.getOrDefault(0L)
                 } else {
-                    val uuid = vol.uuid
-                    if (!uuid.isNullOrBlank()) {
+                    val uuid = vol.uuid?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                    if (uuid != null) {
                         total = runCatching { stats.getTotalBytes(uuid) }.getOrDefault(0L)
                         free = runCatching { stats.getFreeBytes(uuid) }.getOrDefault(0L)
                     }
