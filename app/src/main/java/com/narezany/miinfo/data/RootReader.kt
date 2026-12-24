@@ -201,10 +201,10 @@ internal fun readRootExtras(root: RootShell, cpuIds: List<Int>): RootExtras {
         }
         for (mountPoint in listOf("/data", "/system", "/vendor", "/product", "/metadata", "/cache", "/proc", "/sys")) {
             val value = mounts[mountPoint] ?: continue
-            storageRootRows += InfoRow(mountPoint, value)
+            add(InfoRow(mountPoint, value))
         }
         val count = mountsRaw?.lineSequence()?.count { it.isNotBlank() } ?: 0
-        if (count > 0) storageRootRows += InfoRow("Всего монтирований", count.toString())
+        if (count > 0) add(InfoRow("Всего монтирований", count.toString()))
     }
 
     val groups: Map<DeviceSection, List<InfoGroup>> = buildMap {
@@ -225,7 +225,7 @@ internal fun readRootExtras(root: RootShell, cpuIds: List<Int>): RootExtras {
                     if (cur != null) add("сейчас ${Formats.freq(cur)}")
                     if (!gov.isNullOrBlank()) add(gov)
                 }
-                cpuRows += InfoRow("Ядро $id", parts.joinToString(" · "))
+                add(InfoRow("Ядро $id", parts.joinToString(" · ")))
             }
         }
         if (cpuRows.isNotEmpty()) cpuGroups += InfoGroup("Точные данные CPU (root)", cpuRows)
