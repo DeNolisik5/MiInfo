@@ -74,6 +74,13 @@ fun SettingsScreen(
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     SwitchPreference(
+                        checked = settings.monet,
+                        onCheckedChange = { onSettingsChange(settings.copy(monet = it)) },
+                        title = "Цвета Monet",
+                        summary = "Динамическая палитра Material на основе обоев (Android 12+), иначе системная",
+                    )
+                    HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                    SwitchPreference(
                         checked = settings.os4Style,
                         onCheckedChange = { onSettingsChange(settings.copy(os4Style = it)) },
                         title = "Стиль MiuiX OS 4",
@@ -145,6 +152,14 @@ fun SettingsScreen(
                         title = "Размытие снизу",
                         summary = "Прогрессивное размытие под нижней навигацией (Android 13+)",
                     )
+                    HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                    SwitchPreference(
+                        checked = settings.os4TopGradient,
+                        onCheckedChange = { onSettingsChange(settings.copy(os4TopGradient = it)) },
+                        title = "Верхний градиент OS 4",
+                        summary = "Затемняющая полоса без размытия под верхней панелью OS 4",
+                        enabled = settings.os4Style,
+                    )
                 }
             }
             item(key = "blur-sliders") {
@@ -178,15 +193,27 @@ fun SettingsScreen(
                     )
                     HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                     SliderPreference(
-                        value = settings.blurBandHeight,
+                        value = settings.topBlurBandHeight,
                         onValueChange = {
-                            onSettingsChange(settings.copy(blurBandHeight = it.coerceIn(48f, 160f)))
+                            onSettingsChange(settings.copy(topBlurBandHeight = it.coerceIn(48f, 240f)))
                         },
-                        title = "Высота области размытия",
-                        summary = "Размер верхней и нижней полосы размытия",
-                        valueText = "${settings.blurBandHeight.roundToInt()} dp",
-                        valueRange = 48f..160f,
-                        enabled = settings.topBlur || settings.bottomBlur || settings.os4Style,
+                        title = "Высота области размытия сверху",
+                        summary = "Начало и размер верхней полосы прогрессивного размытия",
+                        valueText = "${settings.topBlurBandHeight.roundToInt()} dp",
+                        valueRange = 48f..240f,
+                        enabled = settings.topBlur,
+                    )
+                    HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                    SliderPreference(
+                        value = settings.bottomBlurBandHeight,
+                        onValueChange = {
+                            onSettingsChange(settings.copy(bottomBlurBandHeight = it.coerceIn(48f, 240f)))
+                        },
+                        title = "Высота области размытия снизу",
+                        summary = "Начало и размер нижней полосы прогрессивного размытия",
+                        valueText = "${settings.bottomBlurBandHeight.roundToInt()} dp",
+                        valueRange = 48f..240f,
+                        enabled = settings.bottomBlur,
                     )
                 }
             }
@@ -281,7 +308,7 @@ fun SettingsScreen(
             item(key = "about") {
                 InfoRowsCard(
                     rows = listOf(
-                        InfoRow("Версия", "1.6.0"),
+                        InfoRow("Версия", "1.7.0"),
                         InfoRow("Интерфейс", "Miuix · Jetpack Compose"),
                         InfoRow("Платформа", "Android 8.0+"),
                         InfoRow("Режим работы", "Только офлайн"),

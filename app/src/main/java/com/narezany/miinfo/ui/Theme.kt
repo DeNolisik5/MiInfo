@@ -37,12 +37,15 @@ val LIVE_INTERVAL_OPTIONS_MS = listOf(250L, 500L, 1000L, 2000L, 5000L, 10000L)
 /** All visual, live-update and root preferences of MiInfo. */
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val monet: Boolean = false,
     val os4Style: Boolean = false,
+    val os4TopGradient: Boolean = true,
     val topBlur: Boolean = true,
     val bottomBlur: Boolean = true,
     val topBlurRadius: Float = 24f,
     val bottomBlurRadius: Float = 24f,
-    val blurBandHeight: Float = 96f,
+    val topBlurBandHeight: Float = 120f,
+    val bottomBlurBandHeight: Float = 112f,
     val animations: Boolean = true,
     val transitionStyle: AppTransitionStyle = AppTransitionStyle.SLIDE,
     val transitionDurationMs: Int = 500,
@@ -54,12 +57,16 @@ data class AppSettings(
 object SettingsPrefs {
     private const val FILE_NAME = "miinfo_settings"
     private const val KEY_THEME = "theme_mode"
+    private const val KEY_MONET = "monet"
     private const val KEY_OS4 = "os4_style"
+    private const val KEY_OS4_TOP_GRADIENT = "os4_top_gradient"
     private const val KEY_TOP_BLUR = "top_blur"
     private const val KEY_BOTTOM_BLUR = "bottom_blur"
     private const val KEY_TOP_BLUR_RADIUS = "top_blur_radius"
     private const val KEY_BOTTOM_BLUR_RADIUS = "bottom_blur_radius"
     private const val KEY_BLUR_BAND_HEIGHT = "blur_band_height"
+    private const val KEY_TOP_BLUR_HEIGHT = "top_blur_height"
+    private const val KEY_BOTTOM_BLUR_HEIGHT = "bottom_blur_height"
     private const val KEY_ANIMATIONS = "animations"
     private const val KEY_TRANSITION_STYLE = "transition_style"
     private const val KEY_TRANSITION_DURATION = "transition_duration"
@@ -79,14 +86,18 @@ object SettingsPrefs {
         val live = prefs.getLong(KEY_LIVE_INTERVAL, 2000L)
             .takeIf { it in LIVE_INTERVAL_OPTIONS_MS }
             ?: 2000L
+        val legacyBandHeight = prefs.getFloat(KEY_BLUR_BAND_HEIGHT, 96f).coerceIn(48f, 160f)
         return AppSettings(
             themeMode = theme,
+            monet = prefs.getBoolean(KEY_MONET, false),
             os4Style = prefs.getBoolean(KEY_OS4, false),
+            os4TopGradient = prefs.getBoolean(KEY_OS4_TOP_GRADIENT, true),
             topBlur = prefs.getBoolean(KEY_TOP_BLUR, true),
             bottomBlur = prefs.getBoolean(KEY_BOTTOM_BLUR, true),
             topBlurRadius = prefs.getFloat(KEY_TOP_BLUR_RADIUS, 24f).coerceIn(4f, 64f),
             bottomBlurRadius = prefs.getFloat(KEY_BOTTOM_BLUR_RADIUS, 24f).coerceIn(4f, 64f),
-            blurBandHeight = prefs.getFloat(KEY_BLUR_BAND_HEIGHT, 96f).coerceIn(48f, 160f),
+            topBlurBandHeight = prefs.getFloat(KEY_TOP_BLUR_HEIGHT, legacyBandHeight + 24f).coerceIn(48f, 240f),
+            bottomBlurBandHeight = prefs.getFloat(KEY_BOTTOM_BLUR_HEIGHT, legacyBandHeight + 16f).coerceIn(48f, 240f),
             animations = prefs.getBoolean(KEY_ANIMATIONS, true),
             transitionStyle = transition,
             transitionDurationMs = prefs.getInt(KEY_TRANSITION_DURATION, 500).coerceIn(150, 600),
@@ -100,12 +111,16 @@ object SettingsPrefs {
             context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_THEME, settings.themeMode.name)
+                .putBoolean(KEY_MONET, settings.monet)
                 .putBoolean(KEY_OS4, settings.os4Style)
+                .putBoolean(KEY_OS4_TOP_GRADIENT, settings.os4TopGradient)
                 .putBoolean(KEY_TOP_BLUR, settings.topBlur)
                 .putBoolean(KEY_BOTTOM_BLUR, settings.bottomBlur)
                 .putFloat(KEY_TOP_BLUR_RADIUS, settings.topBlurRadius)
                 .putFloat(KEY_BOTTOM_BLUR_RADIUS, settings.bottomBlurRadius)
-                .putFloat(KEY_BLUR_BAND_HEIGHT, settings.blurBandHeight)
+                .putFloat(KEY_TOP_BLUR_HEIGHT, settings.topBlurBandHeight)
+                .putFloat(KEY_BOTTOM_BLUR_HEIGHT, settings.bottomBlurBandHeight)
+                .remove(KEY_BLUR_BAND_HEIGHT)
                 .putBoolean(KEY_ANIMATIONS, settings.animations)
                 .putString(KEY_TRANSITION_STYLE, settings.transitionStyle.name)
                 .putInt(KEY_TRANSITION_DURATION, settings.transitionDurationMs)
@@ -134,19 +149,30 @@ private val MiInfoDarkColors = darkColorScheme(
 )
 
 @Composable
-fun MiInfoTheme(mode: ThemeMode, content: @Composable () -> Unit) {
+fun MiInfoTheme(
+    mode: ThemeMode,
+    monet: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     val systemDark = isSystemInDarkTheme()
     val dark = when (mode) {
         ThemeMode.SYSTEM -> systemDark
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val controller = remember(mode, dark) {
+    val controller = remember(mode, dark, monet) {
         ThemeController(
-            colorSchemeMode = when (mode) {
-                ThemeMode.SYSTEM -> ColorSchemeMode.System
-                ThemeMode.LIGHT -> ColorSchemeMode.Light
-                ThemeMode.DARK -> ColorSchemeMode.Dark
+            colorSchemeMode = when {
+                monet -> when (mode) {
+                    ThemeMode.SYSTEM -> ColorSchemeMode.MonetSystem
+                    ThemeMode.LIGHT -> ColorSchemeMode.MonetLight
+                    ThemeMode.DARK -> ColorSchemeMode.MonetDark
+                }
+                else -> when (mode) {
+                    ThemeMode.SYSTEM -> ColorSchemeMode.System
+                    ThemeMode.LIGHT -> ColorSchemeMode.Light
+                    ThemeMode.DARK -> ColorSchemeMode.Dark
+                }
             },
             lightColors = MiInfoLightColors,
             darkColors = MiInfoDarkColors,

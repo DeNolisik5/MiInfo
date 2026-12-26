@@ -20,7 +20,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             var settings by remember { mutableStateOf(SettingsPrefs.load(applicationContext)) }
-            MiInfoTheme(mode = settings.themeMode) {
+            MiInfoTheme(mode = settings.themeMode, monet = settings.monet) {
                 MiInfoApp(
                     viewModel = viewModel(),
                     settings = settings,

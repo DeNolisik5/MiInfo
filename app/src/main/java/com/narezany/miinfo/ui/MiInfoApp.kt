@@ -13,8 +13,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -38,6 +40,7 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.GridView
@@ -169,6 +172,12 @@ fun MiInfoApp(
 
     val glassBackdrop = if (blurSupported) backdrop else null
     val glassStyle = GlassDefaults.style(dark)
+    val glassSurface = MiuixTheme.colorScheme.surface
+    val glassBandBrush: Brush = if (settings.os4TopGradient) {
+        remember(glassSurface) { GlassTopAppBarDefaults.bandBrush(glassSurface) }
+    } else {
+        remember { SolidColor(Color.Transparent) }
+    }
     val glassNavItems = remember {
         listOf(
             GlassNavigationItem(
@@ -267,7 +276,7 @@ fun MiInfoApp(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .height((settings.blurBandHeight + 24f).dp)
+                    .height(settings.topBlurBandHeight.dp)
                     .progressiveTextureBlur(
                         backdrop = backdrop,
                         shape = RectangleShape,
@@ -283,7 +292,7 @@ fun MiInfoApp(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height((settings.blurBandHeight + 16f).dp)
+                    .height(settings.bottomBlurBandHeight.dp)
                     .progressiveTextureBlur(
                         backdrop = backdrop,
                         shape = RectangleShape,
@@ -305,6 +314,7 @@ fun MiInfoApp(
                 expandable = false,
                 progressiveBlur = false,
                 backdrop = glassBackdrop,
+                bandBrush = glassBandBrush,
                 largeTitle = topTitle,
                 subtitle = topSubtitle,
                 style = glassStyle,
