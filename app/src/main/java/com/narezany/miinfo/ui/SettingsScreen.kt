@@ -339,7 +339,7 @@ fun SettingsScreen(
             item(key = "about") {
                 InfoRowsCard(
                     rows = listOf(
-                        InfoRow("Версия", "1.7.2"),
+                        InfoRow("Версия", "1.7.2.1"),
                         InfoRow("Интерфейс", "Miuix · Jetpack Compose"),
                         InfoRow("Платформа", "Android 8.0+"),
                         InfoRow("Режим работы", "Только офлайн"),

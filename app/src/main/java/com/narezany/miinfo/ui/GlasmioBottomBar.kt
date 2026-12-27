@@ -5,8 +5,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.core.glasmioColorScheme
 import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
 import io.github.neoruaa.glasmio.icons.GlasmioIconProvider
 import io.github.neoruaa.glasmio.icons.GlasmioIconResolver
@@ -46,6 +48,7 @@ internal fun GlasmioBottomNavigationBar(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     isDark: Boolean,
+    monetAccent: Color?,
     modifier: Modifier = Modifier,
 ) {
     val compactProgress = remember { mutableFloatStateOf(0f) }
@@ -72,7 +75,15 @@ internal fun GlasmioBottomNavigationBar(
         )
     }
 
-    GlasmioTheme(isDark = isDark) {
+    // Follow the Monet palette when enabled; otherwise keep Glasmio's default blue accent.
+    val colorScheme = remember(isDark, monetAccent) {
+        if (monetAccent != null) {
+            glasmioColorScheme(isDark, monetAccent)
+        } else {
+            glasmioColorScheme(isDark)
+        }
+    }
+    GlasmioTheme(isDark = isDark, colorScheme = colorScheme) {
         GlasmioIconProvider(resolver = MiInfoGlasmioIconResolver) {
             GlasmioNavigationBar(
                 items = items,

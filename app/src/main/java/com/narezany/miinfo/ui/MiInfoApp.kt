@@ -367,6 +367,7 @@ fun MiInfoApp(
                             selectedIndex = selectedTab,
                             onSelect = { selectTab(it) },
                             isDark = dark,
+                            monetAccent = if (settings.monet) MiuixTheme.colorScheme.primary else null,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
