@@ -41,6 +41,7 @@ fun SettingsScreen(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val blurSupported = isBlurRuntimeSupported()
     val rootStatus = state.snapshot?.rootStatus
     val rootStatusLabel = when {
         !settings.rootMode -> RootStatus.DISABLED.label
@@ -131,7 +132,7 @@ fun SettingsScreen(
             }
 
             item(key = "blur-title") {
-                SmallTitle(text = "Размытие и стекло")
+                SmallTitle(text = if (blurSupported) "Размытие и стекло" else "Стекло")
             }
             item(key = "blur-switches") {
                 Card(
@@ -139,20 +140,22 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    SwitchPreference(
-                        checked = settings.topBlur,
-                        onCheckedChange = { onSettingsChange(settings.copy(topBlur = it)) },
-                        title = "Размытие сверху",
-                        summary = "Прогрессивное размытие под верхней панелью (Android 13+)",
-                    )
-                    HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
-                    SwitchPreference(
-                        checked = settings.bottomBlur,
-                        onCheckedChange = { onSettingsChange(settings.copy(bottomBlur = it)) },
-                        title = "Размытие снизу",
-                        summary = "Прогрессивное размытие под нижней навигацией (Android 13+)",
-                    )
-                    HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                    if (blurSupported) {
+                        SwitchPreference(
+                            checked = settings.topBlur,
+                            onCheckedChange = { onSettingsChange(settings.copy(topBlur = it)) },
+                            title = "Размытие сверху",
+                            summary = "Прогрессивное размытие под верхней панелью",
+                        )
+                        HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                        SwitchPreference(
+                            checked = settings.bottomBlur,
+                            onCheckedChange = { onSettingsChange(settings.copy(bottomBlur = it)) },
+                            title = "Размытие снизу",
+                            summary = "Прогрессивное размытие под нижней навигацией",
+                        )
+                        HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                    }
                     SwitchPreference(
                         checked = settings.os4TopGradient,
                         onCheckedChange = { onSettingsChange(settings.copy(os4TopGradient = it)) },
@@ -162,59 +165,61 @@ fun SettingsScreen(
                     )
                 }
             }
-            item(key = "blur-sliders") {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    SliderPreference(
-                        value = settings.topBlurRadius,
-                        onValueChange = {
-                            onSettingsChange(settings.copy(topBlurRadius = it.coerceIn(4f, 64f)))
-                        },
-                        title = "Сила размытия сверху",
-                        summary = "Радиус размытия верхней кромки",
-                        valueText = "${settings.topBlurRadius.roundToInt()} dp",
-                        valueRange = 4f..64f,
-                        enabled = settings.topBlur,
-                    )
-                    HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
-                    SliderPreference(
-                        value = settings.bottomBlurRadius,
-                        onValueChange = {
-                            onSettingsChange(settings.copy(bottomBlurRadius = it.coerceIn(4f, 64f)))
-                        },
-                        title = "Сила размытия снизу",
-                        summary = "Радиус размытия нижней кромки",
-                        valueText = "${settings.bottomBlurRadius.roundToInt()} dp",
-                        valueRange = 4f..64f,
-                        enabled = settings.bottomBlur,
-                    )
-                    HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
-                    SliderPreference(
-                        value = settings.topBlurBandHeight,
-                        onValueChange = {
-                            onSettingsChange(settings.copy(topBlurBandHeight = it.coerceIn(48f, 240f)))
-                        },
-                        title = "Высота области размытия сверху",
-                        summary = "Начало и размер верхней полосы прогрессивного размытия",
-                        valueText = "${settings.topBlurBandHeight.roundToInt()} dp",
-                        valueRange = 48f..240f,
-                        enabled = settings.topBlur,
-                    )
-                    HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
-                    SliderPreference(
-                        value = settings.bottomBlurBandHeight,
-                        onValueChange = {
-                            onSettingsChange(settings.copy(bottomBlurBandHeight = it.coerceIn(48f, 240f)))
-                        },
-                        title = "Высота области размытия снизу",
-                        summary = "Начало и размер нижней полосы прогрессивного размытия",
-                        valueText = "${settings.bottomBlurBandHeight.roundToInt()} dp",
-                        valueRange = 48f..240f,
-                        enabled = settings.bottomBlur,
-                    )
+            if (blurSupported) {
+                item(key = "blur-sliders") {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        SliderPreference(
+                            value = settings.topBlurRadius,
+                            onValueChange = {
+                                onSettingsChange(settings.copy(topBlurRadius = it.coerceIn(4f, 64f)))
+                            },
+                            title = "Сила размытия сверху",
+                            summary = "Радиус размытия верхней кромки",
+                            valueText = "${settings.topBlurRadius.roundToInt()} dp",
+                            valueRange = 4f..64f,
+                            enabled = settings.topBlur,
+                        )
+                        HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                        SliderPreference(
+                            value = settings.bottomBlurRadius,
+                            onValueChange = {
+                                onSettingsChange(settings.copy(bottomBlurRadius = it.coerceIn(4f, 64f)))
+                            },
+                            title = "Сила размытия снизу",
+                            summary = "Радиус размытия нижней кромки",
+                            valueText = "${settings.bottomBlurRadius.roundToInt()} dp",
+                            valueRange = 4f..64f,
+                            enabled = settings.bottomBlur,
+                        )
+                        HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                        SliderPreference(
+                            value = settings.topBlurBandHeight,
+                            onValueChange = {
+                                onSettingsChange(settings.copy(topBlurBandHeight = it.coerceIn(48f, 240f)))
+                            },
+                            title = "Высота области размытия сверху",
+                            summary = "Начало и размер верхней полосы прогрессивного размытия",
+                            valueText = "${settings.topBlurBandHeight.roundToInt()} dp",
+                            valueRange = 48f..240f,
+                            enabled = settings.topBlur,
+                        )
+                        HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                        SliderPreference(
+                            value = settings.bottomBlurBandHeight,
+                            onValueChange = {
+                                onSettingsChange(settings.copy(bottomBlurBandHeight = it.coerceIn(48f, 240f)))
+                            },
+                            title = "Высота области размытия снизу",
+                            summary = "Начало и размер нижней полосы прогрессивного размытия",
+                            valueText = "${settings.bottomBlurBandHeight.roundToInt()} dp",
+                            valueRange = 48f..240f,
+                            enabled = settings.bottomBlur,
+                        )
+                    }
                 }
             }
 
@@ -308,7 +313,7 @@ fun SettingsScreen(
             item(key = "about") {
                 InfoRowsCard(
                     rows = listOf(
-                        InfoRow("Версия", "1.7.0"),
+                        InfoRow("Версия", "1.7.1"),
                         InfoRow("Интерфейс", "Miuix · Jetpack Compose"),
                         InfoRow("Платформа", "Android 8.0+"),
                         InfoRow("Режим работы", "Только офлайн"),

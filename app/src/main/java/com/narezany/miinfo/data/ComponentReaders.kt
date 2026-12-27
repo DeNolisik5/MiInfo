@@ -288,13 +288,23 @@ private fun storageStateLabel(state: String?): String = when (state) {
 // Battery
 // ---------------------------------------------------------------------------
 
-private data class BatteryRaw(
+private data class BatteryReading(
     val percent: Int,
     val charging: Boolean,
+    val statusInt: Int,
+    val healthInt: Int,
+    val pluggedInt: Int,
     val temperatureC: Float?,
+    val voltageMv: Int?,
+    val technology: String?,
+    val present: Boolean,
+    val currentMa: Float?,
+    val chargeCounterMah: Float?,
+    val estimatedCapacityMah: Float?,
+    val energyRemainingMwh: Float?,
 )
 
-private fun readBatterySnapshot(ctx: Context): BatteryRaw {
+private fun readBatteryReading(ctx: Context): BatteryReading {
     val bm = runCatching { ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager }.getOrNull()
     val intent = runCatching { ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
 
@@ -307,43 +317,14 @@ private fun readBatterySnapshot(ctx: Context): BatteryRaw {
         Int.MIN_VALUE
     }
     if (percent !in 0..100 && propertyCapacity in 0..100) percent = propertyCapacity
-
-    val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-    val temperatureTenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE) ?: Int.MIN_VALUE
-    val charging = status == BatteryManager.BATTERY_STATUS_CHARGING
-    val temperature = if (temperatureTenths != Int.MIN_VALUE) temperatureTenths / 10f else null
-
-    return BatteryRaw(
-        percent = percent.coerceIn(0, 100).takeIf { percent >= 0 } ?: 0,
-        charging = charging,
-        temperatureC = temperature,
-    )
-}
-
-internal fun readLiveStats(ctx: Context, am: ActivityManager, cpuReader: CpuReader, cores: List<CoreInfo>): LiveStats {
-    val battery = readBatterySnapshot(ctx)
-    val mi = ActivityManager.MemoryInfo()
-    runCatching { am.getMemoryInfo(mi) }
-    val current = cpuReader.readCurrentFrequencies(cores.map { it.index })
-    return LiveStats(
-        batteryPercent = battery.percent,
-        batteryCharging = battery.charging,
-        batteryTemperatureC = battery.temperatureC,
-        ramUsedBytes = (mi.totalMem - mi.availMem).coerceAtLeast(0L),
-        ramTotalBytes = mi.totalMem,
-        coreCurrentKHz = current,
-        loadAverage = cpuReader.readLoadAverage(),
-    )
-}
-
-internal fun readBattery(ctx: Context): BatteryRead {
-    val bm = runCatching { ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager }.getOrNull()
-    val intent = runCatching { ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
-    val raw = readBatterySnapshot(ctx)
+    val safePercent = percent.coerceIn(0, 100).takeIf { percent >= 0 } ?: 0
 
     val statusInt = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
     val healthInt = intent?.getIntExtra(BatteryManager.EXTRA_HEALTH, -1) ?: -1
     val pluggedInt = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+    val temperatureTenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE) ?: Int.MIN_VALUE
+    val charging = statusInt == BatteryManager.BATTERY_STATUS_CHARGING
+    val temperature = if (temperatureTenths != Int.MIN_VALUE) temperatureTenths / 10f else null
     val voltageMv = intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)?.takeIf { it > 0 }
     val technology = intent?.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY)?.takeIf { it.isNotBlank() }
     val present = intent?.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true) ?: true
@@ -355,8 +336,8 @@ internal fun readBattery(ctx: Context): BatteryRead {
         .getOrNull()
         ?.takeIf { it != Int.MIN_VALUE && it > 0 }
     val chargeMah = chargeUah?.let { it / 1000f }
-    val estimatedCapacityMah = if (chargeMah != null && raw.percent in 1..100) {
-        chargeMah * 100f / raw.percent
+    val estimatedCapacityMah = if (chargeMah != null && safePercent in 1..100) {
+        chargeMah * 100f / safePercent
     } else {
         null
     }
@@ -370,49 +351,96 @@ internal fun readBattery(ctx: Context): BatteryRead {
     }
     val energyMwh = energyNwh?.let { it / 1_000_000f }
 
-    val statusLabel = batteryStatusLabel(statusInt)
-    val healthLabel = batteryHealthLabel(healthInt)
-    val pluggedLabel = batteryPluggedLabel(pluggedInt)
-
-    val info = BatteryInfo(
-        percent = raw.percent,
-        status = statusLabel,
-        health = healthLabel,
-        plugged = pluggedLabel,
-        temperatureC = raw.temperatureC,
+    return BatteryReading(
+        percent = safePercent,
+        charging = charging,
+        statusInt = statusInt,
+        healthInt = healthInt,
+        pluggedInt = pluggedInt,
+        temperatureC = temperature,
         voltageMv = voltageMv,
         technology = technology,
+        present = present,
         currentMa = currentMa,
         chargeCounterMah = chargeMah,
         estimatedCapacityMah = estimatedCapacityMah,
         energyRemainingMwh = energyMwh,
-        charging = raw.charging,
     )
+}
 
-    val rows = buildList {
-        add(InfoRow("Уровень заряда", "${raw.percent}%"))
-        add(InfoRow("Статус", statusLabel))
-        add(InfoRow("Питание", pluggedLabel))
-        add(InfoRow("Здоровье", healthLabel))
-        add(InfoRow("Температура", Formats.temperature(raw.temperatureC)))
-        voltageMv?.let { add(InfoRow("Напряжение", "${Formats.number(it / 1000.0, 2)} В")) }
-        currentMa?.let {
-            val direction = when {
-                statusInt == BatteryManager.BATTERY_STATUS_CHARGING -> " (зарядка)"
-                statusInt == BatteryManager.BATTERY_STATUS_DISCHARGING && pluggedInt == 0 -> " (разряд)"
-                else -> ""
-            }
-            add(InfoRow("Ток батареи", Formats.current(it) + direction))
+internal fun readLiveStats(ctx: Context, am: ActivityManager, cpuReader: CpuReader, cores: List<CoreInfo>): LiveStats {
+    val battery = readBatteryReading(ctx)
+    val mi = ActivityManager.MemoryInfo()
+    runCatching { am.getMemoryInfo(mi) }
+    val current = cpuReader.readCurrentFrequencies(cores.map { it.index })
+    return LiveStats(
+        batteryPercent = battery.percent,
+        batteryCharging = battery.charging,
+        batteryTemperatureC = battery.temperatureC,
+        ramUsedBytes = (mi.totalMem - mi.availMem).coerceAtLeast(0L),
+        ramTotalBytes = mi.totalMem,
+        coreCurrentKHz = current,
+        loadAverage = cpuReader.readLoadAverage(),
+        batteryStatus = batteryStatusLabel(battery.statusInt),
+        batteryPlugged = batteryPluggedLabel(battery.pluggedInt),
+        batteryHealth = batteryHealthLabel(battery.healthInt),
+        batteryVoltageMv = battery.voltageMv,
+        batteryCurrentMa = battery.currentMa,
+        batteryChargeCounterMah = battery.chargeCounterMah,
+        batteryEstimatedCapacityMah = battery.estimatedCapacityMah,
+        batteryEnergyRemainingMwh = battery.energyRemainingMwh,
+    )
+}
+
+internal fun readBattery(ctx: Context): BatteryRead {
+    val reading = readBatteryReading(ctx)
+    val info = BatteryInfo(
+        percent = reading.percent,
+        status = batteryStatusLabel(reading.statusInt),
+        health = batteryHealthLabel(reading.healthInt),
+        plugged = batteryPluggedLabel(reading.pluggedInt),
+        temperatureC = reading.temperatureC,
+        voltageMv = reading.voltageMv,
+        technology = reading.technology,
+        currentMa = reading.currentMa,
+        chargeCounterMah = reading.chargeCounterMah,
+        estimatedCapacityMah = reading.estimatedCapacityMah,
+        energyRemainingMwh = reading.energyRemainingMwh,
+        charging = reading.charging,
+        present = reading.present,
+    )
+    return BatteryRead(
+        info = info,
+        groups = listOf(InfoGroup("Батарея", batteryRows(info))),
+        summaryText = batterySummary(info),
+    )
+}
+
+internal fun batteryRows(info: BatteryInfo): List<InfoRow> = buildList {
+    add(InfoRow("Уровень заряда", "${info.percent}%"))
+    add(InfoRow("Статус", info.status))
+    add(InfoRow("Питание", info.plugged))
+    add(InfoRow("Здоровье", info.health))
+    add(InfoRow("Температура", Formats.temperature(info.temperatureC)))
+    info.voltageMv?.let { add(InfoRow("Напряжение", "${Formats.number(it / 1000.0, 2)} В")) }
+    info.currentMa?.let {
+        val direction = when {
+            info.charging -> " (зарядка)"
+            info.status == "Разряжается" && info.plugged == "От сети не питается" -> " (разряд)"
+            else -> ""
         }
-        chargeMah?.let { add(InfoRow("Счётчик заряда", Formats.chargeMah(it))) }
-        estimatedCapacityMah?.let { add(InfoRow("Оценка ёмкости", "≈ ${Formats.chargeMah(it)}")) }
-        energyMwh?.let { add(InfoRow("Остаток энергии", Formats.energyMwh(it))) }
-        add(InfoRow("Технология", technology ?: "—"))
-        add(InfoRow("Батарея присутствует", if (present) "Да" else "Нет"))
+        add(InfoRow("Ток батареи", Formats.current(it) + direction))
     }
+    info.chargeCounterMah?.let { add(InfoRow("Счётчик заряда", Formats.chargeMah(it))) }
+    info.estimatedCapacityMah?.let { add(InfoRow("Оценка ёмкости", "≈ ${Formats.chargeMah(it)}")) }
+    info.energyRemainingMwh?.let { add(InfoRow("Остаток энергии", Formats.energyMwh(it))) }
+    add(InfoRow("Технология", info.technology ?: "—"))
+    add(InfoRow("Батарея присутствует", if (info.present) "Да" else "Нет"))
+}
 
-    val summaryText = "${raw.percent}% · ${if (raw.charging) "заряжается" else statusLabel.lowercase(Locale.getDefault())}"
-    return BatteryRead(info, listOf(InfoGroup("Батарея", rows)), summaryText)
+internal fun batterySummary(info: BatteryInfo): String {
+    val state = if (info.charging) "заряжается" else info.status.lowercase(Locale.getDefault())
+    return "${info.percent}% · $state"
 }
 
 private fun batteryStatusLabel(status: Int): String = when (status) {

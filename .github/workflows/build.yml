@@ -18,6 +18,11 @@ jobs:
     name: Assemble release APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+      RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+      RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+      RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
 
     steps:
       - name: Checkout
@@ -35,8 +40,38 @@ jobs:
       - name: Make the wrapper executable
         run: chmod +x gradlew
 
+      - name: Require release signing secrets
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          missing=0
+          for name in RELEASE_KEYSTORE_BASE64 RELEASE_KEYSTORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace --no-daemon
+
+      - name: Prepare release keystore
+        if: env.RELEASE_KEYSTORE_BASE64 != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/miinfo-release.p12"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          if ! keytool -list -keystore "$KEYSTORE_PATH" -storetype PKCS12 \
+            -storepass:env RELEASE_KEYSTORE_PASSWORD \
+            -alias "$RELEASE_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Release keystore validation failed"
+            rm -f "$KEYSTORE_PATH"
+            exit 1
+          fi
+          echo "RELEASE_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
       - name: Build release APK
         run: ./gradlew :app:assembleRelease --stacktrace --no-daemon
@@ -45,6 +80,31 @@ jobs:
         run: |
           ls -lh app/build/outputs/apk/release/
           sha256sum app/build/outputs/apk/release/app-release.apk
+
+      - name: Verify release APK signature
+        if: env.RELEASE_KEYSTORE_BASE64 != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK not found}}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found"
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          APK_CERT="$("$APKSIGNER" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1 | tr '[:upper:]' '[:lower:]')"
+          KEY_CERT="$(keytool -exportcert -alias "$RELEASE_KEY_ALIAS" -keystore "$RELEASE_KEYSTORE_PATH" -storetype PKCS12 -storepass:env RELEASE_KEYSTORE_PASSWORD 2>/dev/null | sha256sum | awk '{print $1}')"
+          if [ -z "$APK_CERT" ] || [ "$APK_CERT" != "$KEY_CERT" ]; then
+            echo "::error::APK signer certificate does not match release keystore"
+            exit 1
+          fi
+          echo "Release signing certificate SHA-256: $APK_CERT"
+
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/miinfo-release.p12" "$RUNNER_TEMP/miinfo-release.jks"
 
       - name: Upload release APK
         uses: actions/upload-artifact@v4

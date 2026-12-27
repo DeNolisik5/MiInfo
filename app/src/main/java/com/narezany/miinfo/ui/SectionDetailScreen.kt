@@ -22,6 +22,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.narezany.miinfo.data.DeviceSection
 import com.narezany.miinfo.data.MainUiState
+import com.narezany.miinfo.data.batteryRows
+import com.narezany.miinfo.data.batterySummary
+import com.narezany.miinfo.data.withLive
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -63,8 +66,21 @@ fun SectionDetailScreen(
                 }
             }
         } else {
-            val groups = snapshot.groups[section].orEmpty()
-            val summary = snapshot.sectionSummaries[section].orEmpty()
+            val live = state.live
+            val batteryInfo = snapshot.battery.withLive(live)
+            val baseGroups = snapshot.groups[section].orEmpty()
+            val groups = if (section == DeviceSection.BATTERY && live != null) {
+                baseGroups.map { group ->
+                    if (group.title == "Батарея") group.copy(rows = batteryRows(batteryInfo)) else group
+                }
+            } else {
+                baseGroups
+            }
+            val summary = if (section == DeviceSection.BATTERY && live != null) {
+                batterySummary(batteryInfo)
+            } else {
+                snapshot.sectionSummaries[section].orEmpty()
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = screenContentPadding(),

@@ -91,6 +91,7 @@ data class BatteryInfo(
     val estimatedCapacityMah: Float?,
     val energyRemainingMwh: Float?,
     val charging: Boolean,
+    val present: Boolean = true,
 )
 
 data class SensorInfo(
@@ -128,7 +129,33 @@ data class LiveStats(
     val loadAverage: String?,
     val socTemperatureC: Float? = null,
     val gpuFrequencyKHz: Long? = null,
+    val batteryStatus: String? = null,
+    val batteryPlugged: String? = null,
+    val batteryHealth: String? = null,
+    val batteryVoltageMv: Int? = null,
+    val batteryCurrentMa: Float? = null,
+    val batteryChargeCounterMah: Float? = null,
+    val batteryEstimatedCapacityMah: Float? = null,
+    val batteryEnergyRemainingMwh: Float? = null,
 )
+
+/** Overlays the latest live battery readings on a periodic snapshot. */
+fun BatteryInfo.withLive(live: LiveStats?): BatteryInfo {
+    if (live == null) return this
+    return copy(
+        percent = live.batteryPercent.coerceIn(0, 100),
+        charging = live.batteryCharging,
+        status = live.batteryStatus ?: status,
+        health = live.batteryHealth ?: health,
+        plugged = live.batteryPlugged ?: plugged,
+        temperatureC = live.batteryTemperatureC ?: temperatureC,
+        voltageMv = live.batteryVoltageMv ?: voltageMv,
+        currentMa = live.batteryCurrentMa ?: currentMa,
+        chargeCounterMah = live.batteryChargeCounterMah ?: chargeCounterMah,
+        estimatedCapacityMah = live.batteryEstimatedCapacityMah ?: estimatedCapacityMah,
+        energyRemainingMwh = live.batteryEnergyRemainingMwh ?: energyRemainingMwh,
+    )
+}
 
 data class SystemSnapshot(
     val device: DeviceSummary,

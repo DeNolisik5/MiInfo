@@ -3,6 +3,7 @@ package com.narezany.miinfo.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -34,18 +35,23 @@ enum class AppTransitionStyle(val label: String) {
 /** Possible live refresh intervals in milliseconds. */
 val LIVE_INTERVAL_OPTIONS_MS = listOf(250L, 500L, 1000L, 2000L, 5000L, 10000L)
 
+/** Blur requires Android 13's RuntimeShader; Miuix uses the same API 33 cutoff. */
+fun isBlurRuntimeSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+const val DEFAULT_BLUR_BAND_HEIGHT_DP = 76f
+
 /** All visual, live-update and root preferences of MiInfo. */
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val monet: Boolean = false,
     val os4Style: Boolean = false,
-    val os4TopGradient: Boolean = true,
-    val topBlur: Boolean = true,
-    val bottomBlur: Boolean = true,
+    val os4TopGradient: Boolean = !isBlurRuntimeSupported(),
+    val topBlur: Boolean = isBlurRuntimeSupported(),
+    val bottomBlur: Boolean = isBlurRuntimeSupported(),
     val topBlurRadius: Float = 24f,
     val bottomBlurRadius: Float = 24f,
-    val topBlurBandHeight: Float = 120f,
-    val bottomBlurBandHeight: Float = 112f,
+    val topBlurBandHeight: Float = DEFAULT_BLUR_BAND_HEIGHT_DP,
+    val bottomBlurBandHeight: Float = DEFAULT_BLUR_BAND_HEIGHT_DP,
     val animations: Boolean = true,
     val transitionStyle: AppTransitionStyle = AppTransitionStyle.SLIDE,
     val transitionDurationMs: Int = 500,
@@ -56,6 +62,11 @@ data class AppSettings(
 /** Stores user preferences in the app's private storage. */
 object SettingsPrefs {
     private const val FILE_NAME = "miinfo_settings"
+    private const val CURRENT_SETTINGS_VERSION = 2
+    private const val PREVIOUS_DEFAULT_TOP_HEIGHT_DP = 120f
+    private const val PREVIOUS_DEFAULT_BOTTOM_HEIGHT_DP = 112f
+    private const val LEGACY_DEFAULT_BAND_HEIGHT_DP = 96f
+    private const val KEY_SETTINGS_VERSION = "settings_version"
     private const val KEY_THEME = "theme_mode"
     private const val KEY_MONET = "monet"
     private const val KEY_OS4 = "os4_style"
@@ -74,6 +85,10 @@ object SettingsPrefs {
     private const val KEY_ROOT_MODE = "root_mode"
 
     fun load(context: Context): AppSettings {
+        val blurSupported = isBlurRuntimeSupported()
+        val defaultTopBlur = blurSupported
+        val defaultBottomBlur = blurSupported
+        val defaultOs4TopGradient = !blurSupported
         val prefs = runCatching {
             context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
         }.getOrNull() ?: return AppSettings()
@@ -86,30 +101,75 @@ object SettingsPrefs {
         val live = prefs.getLong(KEY_LIVE_INTERVAL, 2000L)
             .takeIf { it in LIVE_INTERVAL_OPTIONS_MS }
             ?: 2000L
-        val legacyBandHeight = prefs.getFloat(KEY_BLUR_BAND_HEIGHT, 96f).coerceIn(48f, 160f)
-        return AppSettings(
+        val storedVersion = prefs.getInt(KEY_SETTINGS_VERSION, 0)
+        val migrating = storedVersion < CURRENT_SETTINGS_VERSION
+
+        // 1.7.0 saved every default on any settings change and used true/true/true for
+        // blur/blur/gradient with 120/112 dp bands. Migrate only untouched legacy defaults.
+        fun migratedToggle(key: String, oldDefault: Boolean, newDefault: Boolean): Boolean {
+            if (!prefs.contains(key)) return newDefault
+            val stored = prefs.getBoolean(key, oldDefault)
+            return if (migrating && stored == oldDefault) newDefault else stored
+        }
+
+        val legacyBand = if (prefs.contains(KEY_BLUR_BAND_HEIGHT)) {
+            prefs.getFloat(KEY_BLUR_BAND_HEIGHT, LEGACY_DEFAULT_BAND_HEIGHT_DP).coerceIn(48f, 160f)
+        } else {
+            null
+        }
+        fun migratedHeight(key: String, previousDefault: Float, legacyOffset: Float): Float {
+            if (prefs.contains(key)) {
+                val stored = prefs.getFloat(key, previousDefault).coerceIn(48f, 240f)
+                return if (migrating && stored == previousDefault) {
+                    DEFAULT_BLUR_BAND_HEIGHT_DP
+                } else {
+                    stored
+                }
+            }
+            if (legacyBand != null) {
+                return if (legacyBand == LEGACY_DEFAULT_BAND_HEIGHT_DP) {
+                    DEFAULT_BLUR_BAND_HEIGHT_DP
+                } else {
+                    (legacyBand + legacyOffset).coerceIn(48f, 240f)
+                }
+            }
+            return DEFAULT_BLUR_BAND_HEIGHT_DP
+        }
+
+        val settings = AppSettings(
             themeMode = theme,
             monet = prefs.getBoolean(KEY_MONET, false),
             os4Style = prefs.getBoolean(KEY_OS4, false),
-            os4TopGradient = prefs.getBoolean(KEY_OS4_TOP_GRADIENT, true),
-            topBlur = prefs.getBoolean(KEY_TOP_BLUR, true),
-            bottomBlur = prefs.getBoolean(KEY_BOTTOM_BLUR, true),
+            os4TopGradient = migratedToggle(KEY_OS4_TOP_GRADIENT, true, defaultOs4TopGradient),
+            topBlur = migratedToggle(KEY_TOP_BLUR, true, defaultTopBlur),
+            bottomBlur = migratedToggle(KEY_BOTTOM_BLUR, true, defaultBottomBlur),
             topBlurRadius = prefs.getFloat(KEY_TOP_BLUR_RADIUS, 24f).coerceIn(4f, 64f),
             bottomBlurRadius = prefs.getFloat(KEY_BOTTOM_BLUR_RADIUS, 24f).coerceIn(4f, 64f),
-            topBlurBandHeight = prefs.getFloat(KEY_TOP_BLUR_HEIGHT, legacyBandHeight + 24f).coerceIn(48f, 240f),
-            bottomBlurBandHeight = prefs.getFloat(KEY_BOTTOM_BLUR_HEIGHT, legacyBandHeight + 16f).coerceIn(48f, 240f),
+            topBlurBandHeight = migratedHeight(
+                KEY_TOP_BLUR_HEIGHT,
+                PREVIOUS_DEFAULT_TOP_HEIGHT_DP,
+                24f,
+            ),
+            bottomBlurBandHeight = migratedHeight(
+                KEY_BOTTOM_BLUR_HEIGHT,
+                PREVIOUS_DEFAULT_BOTTOM_HEIGHT_DP,
+                16f,
+            ),
             animations = prefs.getBoolean(KEY_ANIMATIONS, true),
             transitionStyle = transition,
             transitionDurationMs = prefs.getInt(KEY_TRANSITION_DURATION, 500).coerceIn(150, 600),
             liveIntervalMs = live,
             rootMode = prefs.getBoolean(KEY_ROOT_MODE, false),
         )
+        if (migrating) save(context, settings)
+        return settings
     }
 
     fun save(context: Context, settings: AppSettings) {
         runCatching {
             context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
                 .edit()
+                .putInt(KEY_SETTINGS_VERSION, CURRENT_SETTINGS_VERSION)
                 .putString(KEY_THEME, settings.themeMode.name)
                 .putBoolean(KEY_MONET, settings.monet)
                 .putBoolean(KEY_OS4, settings.os4Style)

@@ -47,7 +47,6 @@ import top.yukonga.miuix.kmp.icon.symbol.GridView
 import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.NavKey
@@ -146,9 +145,10 @@ fun MiInfoApp(
     }
 
     val dark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val blurSupported = remember { isRuntimeShaderSupported() }
+    val blurSupported = remember { isBlurRuntimeSupported() }
     val topBlurActive = settings.topBlur && blurSupported
-    val bottomBlurActive = settings.bottomBlur && blurSupported
+    // Detail screens have no bottom navigation bar, so their bottom blur band is unnecessary.
+    val bottomBlurActive = settings.bottomBlur && blurSupported && detailSection == null
     val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
 
     val topTitle = when (currentRoute) {
@@ -323,6 +323,7 @@ fun MiInfoApp(
                         GlassIconButton(
                             onClick = { navController.pop() },
                             backdrop = glassBackdrop,
+                            inheritTopBarMaterial = false,
                             style = glassStyle,
                         ) {
                             Icon(
