@@ -25,8 +25,8 @@ android {
         applicationId = "com.narezany.miinfo"
         minSdk = 26
         targetSdk = 37
-        versionCode = 6
-        versionName = "1.7.1.1"
+        versionCode = 7
+        versionName = "1.7.2"
     }
 
     signingConfigs {
@@ -71,6 +71,24 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    androidResources {
+        // Glasmio ships ~76 MB of SF Symbols font assets. MiInfo resolves the bar icons from
+        // Miuix instead, so exclude that directory while keeping aapt's default ignores.
+        ignoreAssetsPattern = listOf(
+            "!.svn",
+            "!.git",
+            "!.ds_store",
+            "!*.scc",
+            ".*",
+            "<dir>_*",
+            "!CVS",
+            "!thumbs.db",
+            "!picasa.ini",
+            "!*~",
+            "!<dir>sfcompose",
+        ).joinToString(":")
     }
 
     packaging {
@@ -124,6 +142,8 @@ dependencies {
     implementation(libs.miuix.blur)
     implementation(libs.miuix.glass)
     implementation(libs.miuix.nav)
+    implementation(libs.glasmio.ui)
+    implementation(libs.glasmio.icons)
     implementation(libs.kotlinx.serialization.json)
 
     debugImplementation(libs.androidx.compose.ui.tooling)

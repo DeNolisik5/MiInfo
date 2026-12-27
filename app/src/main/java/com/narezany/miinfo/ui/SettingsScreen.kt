@@ -42,6 +42,8 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val blurSupported = isBlurRuntimeSupported()
+    val glasmioSupported = isGlasmioBottomBarSupported()
+    val glasmioActive = glasmioSupported && settings.bottomBarStyle == BottomBarStyle.GLASMIO
     val rootStatus = state.snapshot?.rootStatus
     val rootStatusLabel = when {
         !settings.rootMode -> RootStatus.DISABLED.label
@@ -95,6 +97,25 @@ fun SettingsScreen(
                         summary = "Плавные переходы MiuiX между вкладками и разделами",
                     )
                 }
+            }
+            item(key = "bottom-bar") {
+                ChoiceCard(
+                    title = "Нижняя панель",
+                    summary = if (glasmioSupported) {
+                        "Miuix или Glasmio — стеклянная панель с жидким стеклом поверх содержимого"
+                    } else {
+                        "Glasmio доступен только на Android 13 и новее"
+                    },
+                    options = BottomBarStyle.entries.map { style ->
+                        ChoiceOption(
+                            label = style.label,
+                            selected = settings.bottomBarStyle == style,
+                            enabled = style != BottomBarStyle.GLASMIO || glasmioSupported,
+                            onClick = { onSettingsChange(settings.copy(bottomBarStyle = style)) },
+                        )
+                    },
+                    columns = 2,
+                )
             }
             item(key = "transition") {
                 ChoiceCard(
@@ -152,7 +173,12 @@ fun SettingsScreen(
                             checked = settings.bottomBlur,
                             onCheckedChange = { onSettingsChange(settings.copy(bottomBlur = it)) },
                             title = "Размытие снизу",
-                            summary = "Прогрессивное размытие под нижней навигацией",
+                            summary = if (glasmioActive) {
+                                "Не используется с нижней панелью Glasmio"
+                            } else {
+                                "Прогрессивное размытие под нижней навигацией Miuix"
+                            },
+                            enabled = !glasmioActive,
                         )
                         HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                     }
@@ -193,7 +219,7 @@ fun SettingsScreen(
                             summary = "Радиус размытия нижней кромки",
                             valueText = "${settings.bottomBlurRadius.roundToInt()} dp",
                             valueRange = 4f..64f,
-                            enabled = settings.bottomBlur,
+                            enabled = settings.bottomBlur && !glasmioActive,
                         )
                         HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                         SliderPreference(
@@ -217,7 +243,7 @@ fun SettingsScreen(
                             summary = "Начало и размер нижней полосы прогрессивного размытия",
                             valueText = "${settings.bottomBlurBandHeight.roundToInt()} dp",
                             valueRange = 48f..240f,
-                            enabled = settings.bottomBlur,
+                            enabled = settings.bottomBlur && !glasmioActive,
                         )
                     }
                 }
@@ -313,7 +339,7 @@ fun SettingsScreen(
             item(key = "about") {
                 InfoRowsCard(
                     rows = listOf(
-                        InfoRow("Версия", "1.7.1.1"),
+                        InfoRow("Версия", "1.7.2"),
                         InfoRow("Интерфейс", "Miuix · Jetpack Compose"),
                         InfoRow("Платформа", "Android 8.0+"),
                         InfoRow("Режим работы", "Только офлайн"),

@@ -2,9 +2,11 @@ package com.narezany.miinfo.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -147,9 +149,12 @@ fun MiInfoApp(
 
     val dark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val blurSupported = remember { isBlurRuntimeSupported() }
+    val glasmioSupported = remember { isGlasmioBottomBarSupported() }
+    val glasmioActive = glasmioSupported && settings.bottomBarStyle == BottomBarStyle.GLASMIO
     val topBlurActive = settings.topBlur && blurSupported
     // Detail screens have no bottom navigation bar, so their bottom blur band is unnecessary.
-    val bottomBlurActive = settings.bottomBlur && blurSupported && detailSection == null
+    // Glasmio samples the page itself and therefore replaces Miuix's bottom blur band.
+    val bottomBlurActive = settings.bottomBlur && blurSupported && detailSection == null && !glasmioActive
     val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
 
     val topTitle = when (currentRoute) {
@@ -214,11 +219,7 @@ fun MiInfoApp(
         backdropColor = MiuixTheme.colorScheme.surface,
     )
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MiuixTheme.colorScheme.surface),
-    ) {
+    val pageContent: @Composable () -> Unit = {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -273,7 +274,9 @@ fun MiInfoApp(
                 }
             }
         }
+    }
 
+    val topBlur: @Composable BoxScope.() -> Unit = {
         if (topBlurActive) {
             Box(
                 modifier = Modifier
@@ -290,23 +293,9 @@ fun MiInfoApp(
                     ),
             )
         }
-        if (bottomBlurActive) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(settings.bottomBlurBandHeight.dp)
-                    .progressiveTextureBlur(
-                        backdrop = backdrop,
-                        shape = RectangleShape,
-                        blurRadius = settings.bottomBlurRadius,
-                        gradient = ProgressiveBlur.Bottom,
-                        colors = blurColors,
-                        enabled = true,
-                    ),
-            )
-        }
+    }
 
+    val topBar: @Composable BoxScope.() -> Unit = {
         if (settings.os4Style) {
             GlassTopAppBar(
                 title = topTitle,
@@ -359,43 +348,93 @@ fun MiInfoApp(
                 },
             )
         }
+    }
 
-        if (detailSection == null) {
-            if (settings.os4Style) {
-                GlassNavigationBar(
-                    items = glassNavItems,
-                    selectedIndex = selectedTab,
-                    onSelect = { selectTab(it) },
-                    backdrop = glassBackdrop,
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MiuixTheme.colorScheme.surface),
+    ) {
+        if (glasmioActive) {
+            GlasmioBackdropLayout(
+                modifier = Modifier.fillMaxSize(),
+                content = { pageContent() },
+                overlay = {
+                    topBlur()
+                    topBar()
+                    if (detailSection == null) {
+                        GlasmioBottomNavigationBar(
+                            selectedIndex = selectedTab,
+                            onSelect = { selectTab(it) },
+                            isDark = dark,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .navigationBarsPadding()
+                                .padding(bottom = 8.dp),
+                        )
+                    }
+                },
+            )
+        } else {
+            pageContent()
+            topBlur()
+            if (bottomBlurActive) {
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(horizontal = 16.dp),
-                    style = glassStyle,
+                        .fillMaxWidth()
+                        .height(settings.bottomBlurBandHeight.dp)
+                        .progressiveTextureBlur(
+                            backdrop = backdrop,
+                            shape = RectangleShape,
+                            blurRadius = settings.bottomBlurRadius,
+                            gradient = ProgressiveBlur.Bottom,
+                            colors = blurColors,
+                            enabled = true,
+                        ),
                 )
-            } else {
-                NavigationBar(
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    color = if (bottomBlurActive) Color.Transparent else MiuixTheme.colorScheme.surface,
-                    showDivider = !bottomBlurActive,
-                ) {
-                    NavigationBarItem(
-                        selected = selectedTab == 0,
-                        onClick = { selectTab(0) },
-                        icon = MiuixIcons.Symbol.HomeScreen.toImageVector(),
-                        label = "Обзор",
+            }
+            topBar()
+
+            if (detailSection == null) {
+                if (settings.os4Style) {
+                    GlassNavigationBar(
+                        items = glassNavItems,
+                        selectedIndex = selectedTab,
+                        onSelect = { selectTab(it) },
+                        backdrop = glassBackdrop,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 16.dp),
+                        style = glassStyle,
                     )
-                    NavigationBarItem(
-                        selected = selectedTab == 1,
-                        onClick = { selectTab(1) },
-                        icon = MiuixIcons.Symbol.GridView.toImageVector(),
-                        label = "Разделы",
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 2,
-                        onClick = { selectTab(2) },
-                        icon = MiuixIcons.Symbol.Settings.toImageVector(),
-                        label = "Настройки",
-                    )
+                } else {
+                    NavigationBar(
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        color = if (bottomBlurActive) Color.Transparent else MiuixTheme.colorScheme.surface,
+                        showDivider = !bottomBlurActive,
+                    ) {
+                        NavigationBarItem(
+                            selected = selectedTab == 0,
+                            onClick = { selectTab(0) },
+                            icon = MiuixIcons.Symbol.HomeScreen.toImageVector(),
+                            label = "Обзор",
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == 1,
+                            onClick = { selectTab(1) },
+                            icon = MiuixIcons.Symbol.GridView.toImageVector(),
+                            label = "Разделы",
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == 2,
+                            onClick = { selectTab(2) },
+                            icon = MiuixIcons.Symbol.Settings.toImageVector(),
+                            label = "Настройки",
+                        )
+                    }
                 }
             }
         }

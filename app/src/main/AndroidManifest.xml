@@ -2,8 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- miuix-blur ships with minSdk 33 for RuntimeShader; actual blur is runtime-gated. -->
-    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
+    <!--
+        miuix-blur and Glasmio ship with higher minSdk values; every such feature is
+        runtime-gated to Android 13+ and MiInfo shows the Miuix fallback below that.
+    -->
+    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur,io.github.neoruaa.glasmio.core,io.github.neoruaa.glasmio.glass,io.github.neoruaa.glasmio.ui,io.github.neoruaa.glasmio.icons,com.nevoit.sfcompose.library" />
 
     <!--
         MiInfo works fully offline. No permissions are requested:
