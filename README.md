@@ -69,6 +69,9 @@
 - Jetpack Compose, Miuix `0.9.5-rc06`: `miuix-ui`, `miuix-preference`, `miuix-icons-symbol`,
   `miuix-blur`, `miuix-glass`, `miuix-nav` (+ `kotlinx-serialization` для сохранения стека навигации).
 - Glasmio `0.1.7`: `glasmio-ui` и `glasmio-icons` для альтернативной нижней панели с жидким стеклом.
+  Чтобы APK не разрастался, из него исключены ~76 МБ шрифтовых ассетов SF Symbols (иконки панели
+  берутся из Miuix) и необязательный нативный ускоритель SDF (`libglasmio_liquid_menu_sdf.so`);
+  стекло и анимации панели работают через встроенную Kotlin-реализацию Glasmio.
 - Фирменная синяя палитра HyperOS, скруглённые карточки, крупные заголовки.
 - Нижняя навигация: «Обзор», «Разделы», «Настройки» в стиле Miuix или Glasmio.
 

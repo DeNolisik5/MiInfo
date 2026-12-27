@@ -92,6 +92,12 @@ android {
     }
 
     packaging {
+        // The Liquid Glass navigation bar uses Glasmio's Kotlin fallback when this optional
+        // native SDF accelerator is absent. Skipping its four ABI builds keeps the APK ~1.3 MB
+        // smaller without changing the bar's appearance or behavior.
+        jniLibs {
+            excludes += "**/libglasmio_liquid_menu_sdf.so"
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "/META-INF/DEPENDENCIES"
