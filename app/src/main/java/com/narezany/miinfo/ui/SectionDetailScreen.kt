@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.narezany.miinfo.data.DeviceSection
 import com.narezany.miinfo.data.MainUiState
 import com.narezany.miinfo.data.batteryRows
-import com.narezany.miinfo.data.batterySummary
+import com.narezany.miinfo.data.sectionSummary
 import com.narezany.miinfo.data.withLive
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -76,11 +76,7 @@ fun SectionDetailScreen(
             } else {
                 baseGroups
             }
-            val summary = if (section == DeviceSection.BATTERY && live != null) {
-                batterySummary(batteryInfo)
-            } else {
-                snapshot.sectionSummaries[section].orEmpty()
-            }
+            val summary = snapshot.sectionSummary(section, live)
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = screenContentPadding(),

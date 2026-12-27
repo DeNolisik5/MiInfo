@@ -38,7 +38,8 @@ val LIVE_INTERVAL_OPTIONS_MS = listOf(250L, 500L, 1000L, 2000L, 5000L, 10000L)
 /** Blur requires Android 13's RuntimeShader; Miuix uses the same API 33 cutoff. */
 fun isBlurRuntimeSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
-const val DEFAULT_BLUR_BAND_HEIGHT_DP = 76f
+const val DEFAULT_TOP_BLUR_BAND_HEIGHT_DP = 110f
+const val DEFAULT_BOTTOM_BLUR_BAND_HEIGHT_DP = 76f
 
 /** All visual, live-update and root preferences of MiInfo. */
 data class AppSettings(
@@ -50,8 +51,8 @@ data class AppSettings(
     val bottomBlur: Boolean = isBlurRuntimeSupported(),
     val topBlurRadius: Float = 24f,
     val bottomBlurRadius: Float = 24f,
-    val topBlurBandHeight: Float = DEFAULT_BLUR_BAND_HEIGHT_DP,
-    val bottomBlurBandHeight: Float = DEFAULT_BLUR_BAND_HEIGHT_DP,
+    val topBlurBandHeight: Float = DEFAULT_TOP_BLUR_BAND_HEIGHT_DP,
+    val bottomBlurBandHeight: Float = DEFAULT_BOTTOM_BLUR_BAND_HEIGHT_DP,
     val animations: Boolean = true,
     val transitionStyle: AppTransitionStyle = AppTransitionStyle.SLIDE,
     val transitionDurationMs: Int = 500,
@@ -62,9 +63,11 @@ data class AppSettings(
 /** Stores user preferences in the app's private storage. */
 object SettingsPrefs {
     private const val FILE_NAME = "miinfo_settings"
-    private const val CURRENT_SETTINGS_VERSION = 2
-    private const val PREVIOUS_DEFAULT_TOP_HEIGHT_DP = 120f
-    private const val PREVIOUS_DEFAULT_BOTTOM_HEIGHT_DP = 112f
+    private const val CURRENT_SETTINGS_VERSION = 3
+    private const val DEFAULT_TOP_HEIGHT_170_DP = 120f
+    private const val DEFAULT_BOTTOM_HEIGHT_170_DP = 112f
+    private const val DEFAULT_TOP_HEIGHT_171_DP = 76f
+    private const val DEFAULT_BOTTOM_HEIGHT_171_DP = 76f
     private const val LEGACY_DEFAULT_BAND_HEIGHT_DP = 96f
     private const val KEY_SETTINGS_VERSION = "settings_version"
     private const val KEY_THEME = "theme_mode"
@@ -109,7 +112,7 @@ object SettingsPrefs {
         fun migratedToggle(key: String, oldDefault: Boolean, newDefault: Boolean): Boolean {
             if (!prefs.contains(key)) return newDefault
             val stored = prefs.getBoolean(key, oldDefault)
-            return if (migrating && stored == oldDefault) newDefault else stored
+            return if (storedVersion < 2 && stored == oldDefault) newDefault else stored
         }
 
         val legacyBand = if (prefs.contains(KEY_BLUR_BAND_HEIGHT)) {
@@ -117,23 +120,45 @@ object SettingsPrefs {
         } else {
             null
         }
-        fun migratedHeight(key: String, previousDefault: Float, legacyOffset: Float): Float {
-            if (prefs.contains(key)) {
-                val stored = prefs.getFloat(key, previousDefault).coerceIn(48f, 240f)
-                return if (migrating && stored == previousDefault) {
-                    DEFAULT_BLUR_BAND_HEIGHT_DP
+        val topBlurBandHeight = when {
+            prefs.contains(KEY_TOP_BLUR_HEIGHT) -> {
+                val stored = prefs.getFloat(KEY_TOP_BLUR_HEIGHT, DEFAULT_TOP_HEIGHT_170_DP)
+                    .coerceIn(48f, 240f)
+                when {
+                    storedVersion < 2 && stored == DEFAULT_TOP_HEIGHT_170_DP ->
+                        DEFAULT_TOP_BLUR_BAND_HEIGHT_DP
+                    storedVersion == 2 && stored == DEFAULT_TOP_HEIGHT_171_DP ->
+                        DEFAULT_TOP_BLUR_BAND_HEIGHT_DP
+                    else -> stored
+                }
+            }
+            legacyBand != null -> {
+                if (legacyBand == LEGACY_DEFAULT_BAND_HEIGHT_DP) {
+                    DEFAULT_TOP_BLUR_BAND_HEIGHT_DP
+                } else {
+                    (legacyBand + 24f).coerceIn(48f, 240f)
+                }
+            }
+            else -> DEFAULT_TOP_BLUR_BAND_HEIGHT_DP
+        }
+        val bottomBlurBandHeight = when {
+            prefs.contains(KEY_BOTTOM_BLUR_HEIGHT) -> {
+                val stored = prefs.getFloat(KEY_BOTTOM_BLUR_HEIGHT, DEFAULT_BOTTOM_HEIGHT_170_DP)
+                    .coerceIn(48f, 240f)
+                if (storedVersion < 2 && stored == DEFAULT_BOTTOM_HEIGHT_170_DP) {
+                    DEFAULT_BOTTOM_BLUR_BAND_HEIGHT_DP
                 } else {
                     stored
                 }
             }
-            if (legacyBand != null) {
-                return if (legacyBand == LEGACY_DEFAULT_BAND_HEIGHT_DP) {
-                    DEFAULT_BLUR_BAND_HEIGHT_DP
+            legacyBand != null -> {
+                if (legacyBand == LEGACY_DEFAULT_BAND_HEIGHT_DP) {
+                    DEFAULT_BOTTOM_BLUR_BAND_HEIGHT_DP
                 } else {
-                    (legacyBand + legacyOffset).coerceIn(48f, 240f)
+                    (legacyBand + 16f).coerceIn(48f, 240f)
                 }
             }
-            return DEFAULT_BLUR_BAND_HEIGHT_DP
+            else -> DEFAULT_BOTTOM_BLUR_BAND_HEIGHT_DP
         }
 
         val settings = AppSettings(
@@ -145,16 +170,8 @@ object SettingsPrefs {
             bottomBlur = migratedToggle(KEY_BOTTOM_BLUR, true, defaultBottomBlur),
             topBlurRadius = prefs.getFloat(KEY_TOP_BLUR_RADIUS, 24f).coerceIn(4f, 64f),
             bottomBlurRadius = prefs.getFloat(KEY_BOTTOM_BLUR_RADIUS, 24f).coerceIn(4f, 64f),
-            topBlurBandHeight = migratedHeight(
-                KEY_TOP_BLUR_HEIGHT,
-                PREVIOUS_DEFAULT_TOP_HEIGHT_DP,
-                24f,
-            ),
-            bottomBlurBandHeight = migratedHeight(
-                KEY_BOTTOM_BLUR_HEIGHT,
-                PREVIOUS_DEFAULT_BOTTOM_HEIGHT_DP,
-                16f,
-            ),
+            topBlurBandHeight = topBlurBandHeight,
+            bottomBlurBandHeight = bottomBlurBandHeight,
             animations = prefs.getBoolean(KEY_ANIMATIONS, true),
             transitionStyle = transition,
             transitionDurationMs = prefs.getInt(KEY_TRANSITION_DURATION, 500).coerceIn(150, 600),

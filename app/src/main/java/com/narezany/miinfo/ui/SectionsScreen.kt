@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.narezany.miinfo.data.DeviceSection
 import com.narezany.miinfo.data.MainUiState
+import com.narezany.miinfo.data.sectionSummary
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -77,7 +78,7 @@ fun SectionsScreen(
                             }
                             ArrowPreference(
                                 title = section.title,
-                                summary = snapshot.sectionSummaries[section] ?: "Нет данных",
+                                summary = snapshot.sectionSummary(section, state.live).ifBlank { "Нет данных" },
                                 startAction = { SectionBadge(section) },
                                 onClick = { onOpenSection(section) },
                             )

@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.narezany.miinfo.MainViewModel
 import com.narezany.miinfo.data.DeviceSection
+import com.narezany.miinfo.data.sectionSummary
 import kotlinx.serialization.Serializable
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.NavigationBar
@@ -158,7 +159,9 @@ fun MiInfoApp(
         MiRoute.Settings -> "Настройки"
     }
     val topSubtitle = when (currentRoute) {
-        is MiRoute.SectionDetail -> detailSection?.let { state.snapshot?.sectionSummaries?.get(it) }.orEmpty()
+        is MiRoute.SectionDetail -> detailSection?.let { section ->
+            state.snapshot?.sectionSummary(section, state.live)
+        }.orEmpty()
         MiRoute.Overview -> state.snapshot?.let { "${it.device.manufacturer} ${it.device.model}" }
             ?: "Сведения об устройстве"
         MiRoute.Sections -> "Система и аппаратные компоненты"

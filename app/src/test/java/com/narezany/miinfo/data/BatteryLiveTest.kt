@@ -80,4 +80,23 @@ class BatteryLiveTest {
         assertEquals(snapshotBattery(), snapshotBattery().withLive(null))
         assertNull(snapshotBattery().copy(temperatureC = null).withLive(null).temperatureC)
     }
+
+    @Test
+    fun liveBatteryUpdatesSummaryPercentAndState() {
+        val merged = snapshotBattery().withLive(
+            LiveStats(
+                batteryPercent = 87,
+                batteryCharging = true,
+                batteryTemperatureC = 32f,
+                ramUsedBytes = 0L,
+                ramTotalBytes = 0L,
+                coreCurrentKHz = emptyList(),
+                loadAverage = null,
+                batteryStatus = "Заряжается",
+            ),
+        )
+
+        assertEquals("87% · заряжается", batterySummary(merged))
+        assertEquals("40% · разряжается", batterySummary(snapshotBattery().withLive(null)))
+    }
 }

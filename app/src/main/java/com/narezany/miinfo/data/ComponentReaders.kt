@@ -443,6 +443,13 @@ internal fun batterySummary(info: BatteryInfo): String {
     return "${info.percent}% · $state"
 }
 
+internal fun SystemSnapshot.sectionSummary(section: DeviceSection, live: LiveStats?): String =
+    if (section == DeviceSection.BATTERY) {
+        batterySummary(battery.withLive(live))
+    } else {
+        sectionSummaries[section].orEmpty()
+    }
+
 private fun batteryStatusLabel(status: Int): String = when (status) {
     BatteryManager.BATTERY_STATUS_CHARGING -> "Заряжается"
     BatteryManager.BATTERY_STATUS_DISCHARGING -> "Разряжается"

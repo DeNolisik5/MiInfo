@@ -25,8 +25,8 @@ android {
         applicationId = "com.narezany.miinfo"
         minSdk = 26
         targetSdk = 37
-        versionCode = 5
-        versionName = "1.7.1"
+        versionCode = 6
+        versionName = "1.7.1.1"
     }
 
     signingConfigs {
